@@ -431,3 +431,38 @@ And the dev stack earned its keep again. Everything passed — 424 server tests,
 unit test can see that, and on a case-insensitive filesystem it is not a
 warning but a broken checkout. Renamed to `chatModel.ts`, the convention the
 shell already had.
+
+## 2026-11-29 — V4-40: the run, not just the answer
+
+The owner asked to see what `claude-mail` is doing while it works, "comme dans
+un vrai terminal". V4-39 had deliberately written "no streaming, there is
+nothing to stream" into ADR 0011, which made this look like a reversal. It was
+not: what the ADR had decided is the *direction of the connection*, and that
+does not move. The agent still asks.
+
+The piece worth keeping is where the parsing went. The runner has to read the
+CLI's `stream-json` to know what happened — except it does not, and that is the
+whole trick. It pipes the lines to Wavium without opening one, and the server
+reads them, where JSON is free. V4-39's lesson (a runner that needed `python3`
+to parse JSON could not be tested, so plain text became the rule) pointed
+straight at this. The consequence found itself: once the server understands the
+run, it also understands the run's *result*, so the answer is written to the
+thread by the server and a streaming runner has nothing left to say. The runner
+now speaks only when the run failed — which is V4-25's rule, untouched.
+
+Two things cost more than expected.
+
+A trace is a tempting place to be sloppy. Everything an agent touches goes
+through it: mail bodies in tool results, arguments, tokens if anyone is
+careless. It is also *shown in a browser* and *kept in a table*. So it stores
+previews, not payloads — 400 characters of a tool result, text capped,
+credential-shaped strings blanked before they are written, 2000 steps kept per
+agent and the rest dropped on write. Saying "the owner can already see their own
+mail" would have been true and still wrong: the thread is a record, the trace
+is chatter, and they should not be kept the same way.
+
+And `git checkout <file>` to undo a deliberate break restored three files from
+HEAD instead — they had never been committed, so an hour of work went with
+them. The break-it-and-watch-it-fail habit is right, but the undo has to be a
+copy taken first, not the index. Everything was rewritten from the session and
+committed before the next experiment.

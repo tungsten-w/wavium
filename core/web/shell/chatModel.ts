@@ -67,26 +67,28 @@ export const chatApi = {
 	send: (uid: string, text: string) => chat<{ message: ChatMessage }>(`/agent/v1/chat/${encodeURIComponent(uid)}`, { method: 'POST', body: { text } }),
 }
 
-/** Adds what came back without ever showing a message twice, and keeps the order. */
-export function merge(have: ChatMessage[], fresh: ChatMessage[]): ChatMessage[] {
+/**
+ * Adds what came back without ever showing a row twice, and keeps the order.
+ * Messages and trace steps are polled the same way, by their own key, so they
+ * are merged by the same code.
+ */
+function addTo<T>(have: T[], fresh: T[], key: (row: T) => number): T[] {
 	if (!fresh.length) return have
-	const by = new Map(have.map((m) => [m.id, m]))
-	for (const m of fresh) by.set(m.id, m)
-	return [...by.values()].sort((a, b) => a.id - b.id)
+	const by = new Map(have.map((r) => [key(r), r]))
+	for (const r of fresh) by.set(key(r), r)
+	return [...by.values()].sort((a, b) => key(a) - key(b))
 }
 
-/** The id to ask for next, so polling only carries what is new. */
-export const lastId = (msgs: ChatMessage[]): number => msgs.reduce((max, m) => Math.max(max, m.id), 0)
+/** The key to ask for next, so polling only carries what is new. */
+const top = <T>(rows: T[], key: (row: T) => number): number => rows.reduce((max, r) => Math.max(max, key(r)), 0)
 
-/** The same, for the trace: steps have their own sequence. */
-export const lastSeq = (trace: TraceEvent[]): number => trace.reduce((max, e) => Math.max(max, e.seq), 0)
+const id = (m: ChatMessage) => m.id
+const seq = (e: TraceEvent) => e.seq
 
-export function mergeTrace(have: TraceEvent[], fresh: TraceEvent[]): TraceEvent[] {
-	if (!fresh.length) return have
-	const by = new Map(have.map((e) => [e.seq, e]))
-	for (const e of fresh) by.set(e.seq, e)
-	return [...by.values()].sort((a, b) => a.seq - b.seq)
-}
+export const merge = (have: ChatMessage[], fresh: ChatMessage[]): ChatMessage[] => addTo(have, fresh, id)
+export const mergeTrace = (have: TraceEvent[], fresh: TraceEvent[]): TraceEvent[] => addTo(have, fresh, seq)
+export const lastId = (msgs: ChatMessage[]): number => top(msgs, id)
+export const lastSeq = (trace: TraceEvent[]): number => top(trace, seq)
 
 /**
  * The steps as runs, in the order they happened. Output arrives a few

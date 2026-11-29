@@ -21,7 +21,7 @@
 // A trace is a *view* of a run, never a second copy of what it touched: text is
 // capped, tool arguments and results are short previews, and anything shaped
 // like a credential is redacted before it is stored.
-import type { Db } from '../db'
+import { type Db, num } from '../db'
 import { AgentError, nowSec } from '../util'
 
 /** Steps of a run, in the order a terminal would print them. */
@@ -56,7 +56,6 @@ export const TRACE_KEEP = 2000
 export const TRACE_PAGE = 300
 
 const T = (db: Db) => db.t('atrium_agent_trace')
-const n = (v: unknown): number => Number(v ?? 0)
 
 interface TraceRow {
 	id: number | string
@@ -69,13 +68,13 @@ interface TraceRow {
 }
 
 const event = (r: TraceRow): TraceEvent => ({
-	seq: n(r.id),
+	seq: num(r.id),
 	run: r.run,
 	kind: r.kind as TraceKind,
 	name: r.name,
 	text: r.body,
-	ok: r.ok === null || r.ok === undefined ? null : n(r.ok) === 1,
-	at: n(r.created_at),
+	ok: r.ok === null || r.ok === undefined ? null : num(r.ok) === 1,
+	at: num(r.created_at),
 })
 
 /**
@@ -226,18 +225,28 @@ export function runId(v: string | null): string {
 	return run.slice(0, 64)
 }
 
+/** Rows per INSERT. SQLite takes 999 bound values at a time, and a row is 8. */
+const CHUNK = 100
+
 /** Appends steps, oldest first, and drops the chatter that has scrolled away. */
 export async function append(db: Db, agent: string, owner: string, run: string, steps: NewStep[]): Promise<number> {
 	if (!steps.length) return 0
 	const at = nowSec()
-	for (const s of steps) {
-		await db.q(`INSERT INTO ${T(db)} (agent_uid, owner_uid, run, kind, name, body, ok, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			[agent, owner, run, s.kind, s.name ?? null, s.text, s.ok === null || s.ok === undefined ? null : s.ok ? 1 : 0, at])
+	// One statement per chunk, not per step: a batch of forty deltas is one
+	// round trip, which is the point of batching them in the first place.
+	for (let i = 0; i < steps.length; i += CHUNK) {
+		const chunk = steps.slice(i, i + CHUNK)
+		const params: unknown[] = []
+		const rows = chunk.map((s) => {
+			params.push(agent, owner, run, s.kind, s.name ?? null, s.text, s.ok === null || s.ok === undefined ? null : s.ok ? 1 : 0, at)
+			return `(${Array.from({ length: 8 }, (_, k) => `$${params.length - 7 + k}`).join(', ')})`
+		})
+		await db.q(`INSERT INTO ${T(db)} (agent_uid, owner_uid, run, kind, name, body, ok, created_at) VALUES ${rows.join(', ')}`, params)
 	}
 	// Ids are handed out in one sequence for every agent, so this over-keeps
 	// when two agents talk at once. That is the safe way to be wrong.
 	const [top] = await db.q<{ top: number | string | null }>(`SELECT MAX(id) AS top FROM ${T(db)} WHERE agent_uid = $1`, [agent])
-	const cut = n(top?.top) - TRACE_KEEP
+	const cut = num(top?.top) - TRACE_KEEP
 	if (cut > 0) await db.q(`DELETE FROM ${T(db)} WHERE agent_uid = $1 AND id <= $2`, [agent, cut])
 	return steps.length
 }

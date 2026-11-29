@@ -8,7 +8,7 @@
 //
 // No AI provider of yours is involved and there is no stream to hold open, so
 // the panel polls (faster while a run is open). Logic and API in chatModel.ts.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Spinner, TextArea } from '@atrium/ui'
 import {
 	type ChatMessage, chatApi, lastId, lastSeq, LIVE_POLL_MS, liveRun, merge, mergeTrace, POLL_MS, runs,
@@ -25,16 +25,13 @@ const when = (at: number) => new Date(at * 1000).toLocaleTimeString([], { hour: 
 /** One printed line. The mark in front is what a terminal would put there. */
 function Line({ line }: { line: TraceLine }) {
 	if (line.kind === 'tool') return <div className="agentrun__line agentrun__line--tool">→ {traceLabel(line)}</div>
-	if (line.kind === 'result') {
-		return <div className={`agentrun__line agentrun__line--result${line.ok === false ? ' agentrun__line--bad' : ''}`}>
-			{line.ok === false ? '✗' : '✓'} {line.text || (line.ok === false ? 'failed' : 'done')}
-		</div>
-	}
 	if (line.kind === 'think') return <div className="agentrun__line agentrun__line--think">{line.text}</div>
 	if (line.kind === 'start') return <div className="agentrun__line agentrun__line--meta">● {line.text}</div>
-	if (line.kind === 'end') {
-		return <div className={`agentrun__line agentrun__line--meta${line.ok === false ? ' agentrun__line--bad' : ''}`}>
-			{line.ok === false ? '✗' : '✓'} {line.text}
+	// What came back, and how the run ended: the same line, told the same way.
+	if (line.kind === 'result' || line.kind === 'end') {
+		const bad = line.ok === false
+		return <div className={`agentrun__line agentrun__line--${line.kind === 'end' ? 'meta' : 'result'}${bad ? ' agentrun__line--bad' : ''}`}>
+			{bad ? '✗' : '✓'} {line.text || (bad ? 'failed' : 'done')}
 		</div>
 	}
 	return <div className="agentrun__line">{line.text}</div>
@@ -105,7 +102,7 @@ export function AgentChat({ agent }: { agent: TalkableAgent }) {
 		}
 	}, [agent.uid])
 
-	const list = runs(trace)
+	const list = useMemo(() => runs(trace), [trace])
 	const live = liveRun(list) !== null
 	// Re-read on a timer: an agent running outside Wavium has no way to push.
 	// While a run is open there is something to see, so look more often.
@@ -144,7 +141,7 @@ export function AgentChat({ agent }: { agent: TalkableAgent }) {
 		}
 	}
 
-	const items = msgs ? timeline(msgs, list) : []
+	const items = useMemo(() => (msgs ? timeline(msgs, list) : []), [msgs, list])
 	const waiting = msgs ? waitingLine(msgs, { name: agent.name, paused, live }) : null
 	const newest = list[list.length - 1]?.run
 
