@@ -257,3 +257,23 @@ Two things to keep: the parameter *name* can carry framework behaviour, so a
 value a service means to clamp has to reach it first; and unit tests cannot see
 this — the clamp was tested and green, and only a call against the running stack
 showed the 500.
+
+## `make test-web` can fail for want of room, not for a broken test (V4-40)
+
+On this host, a vitest run that starts while other `docker compose run bun`
+containers are still alive can die with
+
+```
+Error: [vitest-pool]: Failed to start forks worker for test files <...>
+Caused by: Error: [vitest-pool-runner]: Timeout waiting for worker to respond
+```
+
+on two or three unrelated suites, and `make: *** [test-web] Error 1`. Nothing
+is wrong with the tests: the forks pool asks for more workers than a four-core
+Pi has left, and the ones that cannot start time out. Run it on its own and it
+passes (47 files, 273 tests).
+
+Two things to keep: a failure with no assertion in it is a failure of the
+machine, not of the code, so read the message before believing the exit code;
+and `cmd | grep ...` reports **grep's** status, so a `make` that failed inside
+a pipe can look like `EXIT=0`. Capture to a file and echo `$?` instead.
