@@ -141,3 +141,86 @@ test('a thread that cannot be read says so instead of looking empty', async () =
 	await waitFor(() => container.querySelector('.assistant__error')!)
 	expect(container.querySelector('.assistant__error')!.textContent).toContain('claude-mail')
 })
+
+/**
+ * A step of a run as the server stores it (V4-40). Now, and not a fixed date:
+ * a run nothing has come from for twenty minutes is not a run in progress, so
+ * a fixture from the past would never show as one.
+ */
+const NOW = Math.floor(Date.now() / 1000)
+const step = (seq: number, kind: string, text: string, extra: Record<string, unknown> = {}) =>
+	({ seq, run: 'r1', kind, name: null, text, ok: null, at: NOW + seq, ...extra })
+
+test('what the agent is doing is printed while it does it, and the run closes with its answer', async () => {
+	server.on('GET', '/agent/v1/chat', () => ({ agents: [AGENT] }))
+	const agent = { uid: 'claude-mail', name: 'Claude Mail', paused: false }
+	const asked = { id: 1, from: 'you', text: 'Tague les factures', at: NOW, taken: true }
+	let turn = 0
+	server.on('GET', '/agent/v1/chat/claude-mail', () => (++turn === 1
+		? {
+			agent,
+			messages: [asked],
+			trace: [
+				step(1, 'start', 'started on claude-opus-5'),
+				step(2, 'think', 'Je regarde la boite.'),
+				step(3, 'text', 'Je compte les factures.'),
+				step(4, 'tool', '{"limit":20}', { name: 'mail_message_list' }),
+				step(5, 'result', '14 messages', { ok: true }),
+			],
+		}
+		: {
+			agent,
+			messages: [{ id: 2, from: 'agent', text: '14 factures taguees', at: NOW + 60, taken: false }],
+			trace: [step(6, 'end', 'done in 4.2s', { ok: true })],
+		}))
+	const { container } = await render(<Assistant onClose={() => {}} startWith="claude-mail" />)
+
+	// The run is open while it runs, and reads like a terminal.
+	await waitFor(() => getByText(container, 'Working…'))
+	expect(getByText(container, '→ mail_message_list {"limit":20}')).toBeTruthy()
+	expect(getByText(container, '✓ 14 messages')).toBeTruthy()
+	expect(getByText(container, 'Je compte les factures.')).toBeTruthy()
+	expect(getByText(container, 'Je regarde la boite.')).toBeTruthy()
+	// With the run on screen, the panel does not also narrate where the message is.
+	expect(queryByText(container, /is working on it/)).toBeNull()
+
+	// The next poll brings the end of the run and the answer it produced.
+	await waitFor(() => getByText(container, '14 factures taguees'), 6000)
+	expect(getByText(container, '✓ done in 4.2s')).toBeTruthy()
+	expect(queryByText(container, 'Working…')).toBeNull()
+	// And it only asked for what it had not seen.
+	const polls = server.calls('GET', '/agent/v1/chat/claude-mail')
+	expect([polls[0].query.get('after'), polls[0].query.get('trace')]).toEqual(['0', '0'])
+	expect([polls[1].query.get('after'), polls[1].query.get('trace')]).toEqual(['1', '5'])
+}, 10_000)
+
+test('an older run is folded away, the newest one is not', async () => {
+	server.on('GET', '/agent/v1/chat', () => ({ agents: [AGENT] }))
+	server.on('GET', '/agent/v1/chat/claude-mail', () => ({
+		agent: { uid: 'claude-mail', name: 'Claude Mail', paused: false },
+		messages: [],
+		trace: [
+			step(1, 'tool', '{}', { name: 'mail_message_list', run: 'old' }),
+			step(2, 'end', 'done in 1.0s', { ok: true, run: 'old' }),
+			step(3, 'tool', '{}', { name: 'mail_message_tag', run: 'new' }),
+			step(4, 'end', 'failed after 2.0s', { ok: false, run: 'new' }),
+		],
+	}))
+	const { container } = await render(<Assistant onClose={() => {}} startWith="claude-mail" />)
+	await waitFor(() => getByText(container, 'Run failed'))
+	const [older, newest] = [...container.querySelectorAll('details.agentrun')]
+	expect([older.hasAttribute('open'), newest.hasAttribute('open')]).toEqual([false, true])
+	// A failed run says so in its summary, before anybody unfolds it.
+	expect(newest.querySelector('summary')!.textContent).toContain('Run failed')
+})
+
+test('an instance that does not send a trace is the panel of V4-39, unchanged', async () => {
+	server.on('GET', '/agent/v1/chat', () => ({ agents: [AGENT] }))
+	server.on('GET', '/agent/v1/chat/claude-mail', () => ({
+		agent: { uid: 'claude-mail', name: 'Claude Mail', paused: false },
+		messages: [{ id: 1, from: 'you', text: 'tu es la ?', at: 1795600000, taken: true }],
+	}))
+	const { container } = await render(<Assistant onClose={() => {}} startWith="claude-mail" />)
+	await waitFor(() => getByText(container, /has your message and is working on it/))
+	expect(container.querySelector('details.agentrun')).toBeNull()
+})

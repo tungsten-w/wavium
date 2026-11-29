@@ -230,6 +230,28 @@ const MIGRATIONS: Migration[] = [
 			await db.q(`CREATE INDEX IF NOT EXISTS ${db.t('atrium_agent_chat_thread')} ON ${T} (agent_uid, id)`)
 		},
 	},
+	{
+		// What an agent did while answering (V4-40): one row per step of a run,
+		// append-only, `id` is the sequence the panel polls by. This is a view of
+		// a run and not a copy of what it touched, so bodies are previews and the
+		// oldest rows are dropped (see TRACE_KEEP).
+		id: 6,
+		up: async (db) => {
+			const { id } = ddl(db)
+			const T = db.t('atrium_agent_trace')
+			await db.q(`CREATE TABLE IF NOT EXISTS ${T} (
+				id ${id},
+				agent_uid VARCHAR(64) NOT NULL,
+				owner_uid VARCHAR(64) NOT NULL,
+				run VARCHAR(64) NOT NULL,
+				kind VARCHAR(8) NOT NULL,
+				name VARCHAR(96),
+				body TEXT NOT NULL,
+				ok SMALLINT,
+				created_at BIGINT NOT NULL)`)
+			await db.q(`CREATE INDEX IF NOT EXISTS ${db.t('atrium_agent_trace_seq')} ON ${T} (agent_uid, id)`)
+		},
+	},
 ]
 
 export async function migrate(db: Db): Promise<void> {

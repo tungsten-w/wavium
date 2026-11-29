@@ -22,6 +22,11 @@
 // these can never shadow somebody's agent. They exist so that a runner needs
 // nothing but curl: building and parsing JSON in sh is where such scripts rot.
 //
+// A runner that streams (V4-40) uses a third one and needs no more sh than
+// `cat`: it forwards the CLI's stream-json lines, and the server reads both the
+// steps of the run and the answer off them (see trace.ts).
+//   POST /agent/v1/chat/-/trace?run=<id>  -> newline-delimited stream-json
+//
 // There is no push towards the agent on purpose. An agent like `claude-mail`
 // runs on the owner's machine with no way in from here, so it asks: a loop
 // polls, and only starts a real run when something is waiting
@@ -33,12 +38,15 @@ import type { AgentModule, LayerCore } from '../index'
 import { int, obj, str } from '../schema'
 import type { Tool } from '../tools'
 import { AgentError, nowSec } from '../util'
+import { append, parseStream, runEnded, runId, since, streamLines, TRACE_PAGE } from './trace'
 
 /** Longest message, either way. Long enough for a task, short enough to answer. */
 export const MAX_TEXT = 8000
 /** The agent's side of the thread, for a runner that only has curl. */
 export const AGENT_PENDING = '/agent/v1/chat/-/pending'
 export const AGENT_SAY = '/agent/v1/chat/-/say'
+/** Where a streaming runner pipes the CLI's stream-json lines (V4-40). */
+export const AGENT_TRACE = '/agent/v1/chat/-/trace'
 const PAGE = 200
 
 export interface ChatRow {
@@ -74,9 +82,12 @@ export function chatText(v: unknown): string {
 
 export async function say(db: Db, agent: string, owner: string, role: 'owner' | 'agent', text: string): Promise<ChatMessage> {
 	const at = nowSec()
-	await db.q(`INSERT INTO ${T(db)} (agent_uid, owner_uid, role, body, created_at, taken_at) VALUES ($1, $2, $3, $4, $5, NULL)`,
+	// RETURNING, and not "the newest row of this agent and role": two messages
+	// written in the same moment would both read back the second one, and the
+	// panel would show one of them twice (V4-40).
+	const [row] = await db.q<ChatRow>(
+		`INSERT INTO ${T(db)} (agent_uid, owner_uid, role, body, created_at, taken_at) VALUES ($1, $2, $3, $4, $5, NULL) RETURNING *`,
 		[agent, owner, role, text, at])
-	const [row] = await db.q<ChatRow>(`SELECT * FROM ${T(db)} WHERE agent_uid = $1 AND role = $2 ORDER BY id DESC LIMIT 1`, [agent, role])
 	// Only an owner message is news for the agent; its own answer is not.
 	if (role === 'owner') {
 		await enqueue(db, {
@@ -168,7 +179,7 @@ export function chatModule(): AgentModule {
 		async route(core, req, url, pathname) {
 			if (pathname !== '/agent/v1/chat' && !pathname.startsWith('/agent/v1/chat/')) return null
 			// The agent's own side: an agent token, and text in and out.
-			if (pathname === AGENT_PENDING || pathname === AGENT_SAY) {
+			if (pathname === AGENT_PENDING || pathname === AGENT_SAY || pathname === AGENT_TRACE) {
 				const caller = await core.auth.agent(req)
 				const owner = ownerOf(caller.owner)
 				if ((await getSettings(core.db, caller.uid)).paused) throw new AgentError('forbidden', 'This agent is paused by its owner', 'paused')
@@ -178,6 +189,18 @@ export function chatModule(): AgentModule {
 					return new Response(msgs.map((m) => m.text).join('\n\n'), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
 				}
 				if (req.method !== 'POST') throw new AgentError('not_found', 'POST only')
+				if (pathname === AGENT_TRACE) {
+					const run = runId(url.searchParams.get('run'))
+					const { steps, answer, ended } = parseStream(streamLines(await req.text()))
+					// A batch the runner sent twice must not answer twice. The run's
+					// `end` step is the mark, so this is read before the batch is
+					// appended, not after.
+					const done = ended && answer ? await runEnded(core.db, caller.uid, run) : false
+					const stored = await append(core.db, caller.uid, owner, run, steps)
+					const said = answer && !done ? await say(core.db, caller.uid, owner, 'agent', answer.slice(0, MAX_TEXT)) : null
+					// Plain text the runner can read with `case`, so it still parses no JSON.
+					return new Response(`stored=${stored} answered=${said ? 1 : 0}\n`, { status: 201, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
+				}
 				const m = await say(core.db, caller.uid, owner, 'agent', chatText(await req.text()))
 				return new Response(String(m.id), { status: 201, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
 			}
@@ -192,9 +215,12 @@ export function chatModule(): AgentModule {
 			if (!agent) throw new AgentError('not_found', `No agent ${uid} to talk to`)
 			if (req.method === 'GET') {
 				const after = Number(url.searchParams.get('after') ?? 0)
+				const seen = Number(url.searchParams.get('trace') ?? 0)
+				// Messages and steps travel together: the panel polls one thing.
 				return Response.json({
 					agent: { uid: agent.uid, name: agent.name, paused: agent.paused },
 					messages: await thread(core.db, uid, Number.isFinite(after) && after > 0 ? after : 0, PAGE),
+					trace: await since(core.db, uid, Number.isFinite(seen) && seen > 0 ? seen : 0, TRACE_PAGE),
 				})
 			}
 			if (req.method !== 'POST') throw new AgentError('not_found', 'GET or POST')

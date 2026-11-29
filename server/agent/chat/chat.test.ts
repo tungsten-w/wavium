@@ -15,7 +15,7 @@ import type { LayerCore } from '../index'
 import { Registry } from '../tools'
 import { callTool } from '../tools'
 import { AgentError } from '../util'
-import { AGENT_PENDING, AGENT_SAY, chatModule, chatTools, MAX_TEXT, poll, say, thread } from './index'
+import { AGENT_PENDING, AGENT_SAY, AGENT_TRACE, chatModule, chatTools, MAX_TEXT, poll, say, thread } from './index'
 
 let db: Db
 let core: LayerCore
@@ -218,4 +218,63 @@ test('"-" is where a user id goes, so the agent routes cannot shadow an agent', 
 	agents.push({ uid: 'pending', displayName: 'Pending', owner: 'alice' })
 	const got = await (await route('GET', '/agent/v1/chat/pending', 'alice'))!.json() as { agent: { uid: string } }
 	expect(got.agent.uid).toBe('pending')
+})
+
+/** A run as the CLI streams it, in two halves: what it did, then its result. */
+const DOING = [
+	'{"type":"system","subtype":"init","session_id":"s1","model":"claude-opus-5"}',
+	'{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Je regarde."}}}',
+	'{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mail_message_list","input":{"limit":20}}]}}',
+].join('\n')
+const DONE = '{"type":"result","subtype":"success","is_error":false,"duration_ms":4200,"result":"14 factures taguees"}'
+
+const traceOf = async (who: string, path = '/agent/v1/chat/claude-mail', seen = 0) =>
+	(await (await route('GET', `${path}?trace=${seen}`, who))!.json()) as { messages: Array<{ text: string }>, trace: Array<{ seq: number, kind: string, name: string | null, text: string, ok: boolean | null }> }
+
+test('the owner watches the run as it happens, and the answer comes off its last line', async () => {
+	await say(db, 'claude-mail', 'alice', 'owner', 'Tague les factures de novembre')
+	expect((await asToken('POST', `${AGENT_TRACE}?run=r1`, 'claude-mail', DOING))!.status).toBe(201)
+	const half = await traceOf('alice')
+	expect(half.trace.map((e) => [e.kind, e.name])).toEqual([['start', 'claude-opus-5'], ['text', null], ['tool', 'mail_message_list']])
+	// Nothing has been said yet: the run is still going.
+	expect(half.messages.map((m) => m.text)).toEqual(['Tague les factures de novembre'])
+
+	const res = (await asToken('POST', `${AGENT_TRACE}?run=r1`, 'claude-mail', DONE))!
+	expect(await res.text()).toContain('answered=1')
+	// The panel asks for what it has not seen, and gets exactly that.
+	const rest = await traceOf('alice', '/agent/v1/chat/claude-mail', half.trace[half.trace.length - 1].seq)
+	expect(rest.trace.map((e) => [e.kind, e.text, e.ok])).toEqual([['end', 'done in 4.2s', true]])
+	// And the answer is a message in the thread, like any other.
+	expect((await thread(db, 'claude-mail', 0, 10)).map((m) => [m.from, m.text]))
+		.toEqual([['you', 'Tague les factures de novembre'], ['agent', '14 factures taguees']])
+})
+
+test('a batch the runner sent twice does not answer twice', async () => {
+	await asToken('POST', `${AGENT_TRACE}?run=r1`, 'claude-mail', DONE)
+	await asToken('POST', `${AGENT_TRACE}?run=r1`, 'claude-mail', DONE)
+	expect((await thread(db, 'claude-mail', 0, 10)).map((m) => m.text)).toEqual(['14 factures taguees'])
+	// Another run of the same agent does answer: the mark is per run.
+	await asToken('POST', `${AGENT_TRACE}?run=r2`, 'claude-mail', DONE)
+	expect(await thread(db, 'claude-mail', 0, 10)).toHaveLength(2)
+})
+
+test('the trace endpoint refuses what the other agent routes refuse', async () => {
+	expect(await asToken('POST', `${AGENT_TRACE}?run=r1`, null, DONE).catch((e: Error) => e)).toMatchObject({ code: 'auth' })
+	expect(await asToken('POST', `${AGENT_TRACE}?run=r1`, 'nobody', DONE).catch((e: Error) => e)).toMatchObject({ code: 'auth' })
+	expect(await asToken('GET', `${AGENT_TRACE}?run=r1`, 'claude-mail').catch((e: Error) => e)).toMatchObject({ code: 'not_found' })
+	// A batch with no run has nowhere to go.
+	expect(await asToken('POST', AGENT_TRACE, 'claude-mail', DONE).catch((e: Error) => e)).toMatchObject({ code: 'invalid_input' })
+	await updateSettings(db, 'claude-mail', { paused: true })
+	expect(await asToken('POST', `${AGENT_TRACE}?run=r1`, 'claude-mail', DONE).catch((e: Error) => e))
+		.toMatchObject({ code: 'forbidden', reason: 'paused' })
+})
+
+test('a trace belongs to one thread: nobody else reads it', async () => {
+	await asToken('POST', `${AGENT_TRACE}?run=r1`, 'claude-mail', DOING)
+	await asToken('POST', `${AGENT_TRACE}?run=r9`, 'bobs-agent', DOING)
+	expect((await traceOf('alice')).trace.every((e) => e.kind !== 'result')).toBe(true)
+	expect((await traceOf('alice')).trace).toHaveLength(3)
+	// Bob reads his own agent's run, and cannot read Alice's.
+	expect((await traceOf('bob', '/agent/v1/chat/bobs-agent')).trace).toHaveLength(3)
+	expect(await route('GET', '/agent/v1/chat/claude-mail?trace=0', 'bob').catch((e: Error) => e)).toMatchObject({ code: 'not_found' })
 })

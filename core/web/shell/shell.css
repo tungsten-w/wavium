@@ -354,6 +354,21 @@ html, body, #atrium { height: 100%; }
 .assistant__who { min-width: 0; flex: 0 1 auto; }
 .assistant__who .at-field__input, .assistant__who select { font-weight: 600; }
 .assistant__waiting { margin: 0; font-size: 13px; align-self: flex-start; }
+/* What an agent did while it answered (V4-40): a terminal inside the panel. */
+.agentrun { align-self: stretch; border: 1px solid var(--at-outline-variant, rgba(127,127,127,.35)); border-radius: 10px; background: var(--at-surface-container, rgba(127,127,127,.08)); font-size: 12px; }
+.agentrun__head { cursor: pointer; padding: 6px 10px; display: flex; gap: 4px; flex-wrap: wrap; align-items: baseline; }
+.agentrun__what { font-weight: 600; }
+.agentrun--live .agentrun__what { color: var(--at-primary, #6750a4); }
+.agentrun__log { border-top: 1px solid var(--at-outline-variant, rgba(127,127,127,.25)); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; max-height: 46vh; overflow-y: auto; font-family: var(--at-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); line-height: 1.45; }
+.agentrun__line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.agentrun__line--meta, .agentrun__line--result { color: var(--at-on-surface-variant, #49454f); }
+.agentrun__line--think { color: var(--at-on-surface-variant, #49454f); font-style: italic; }
+.agentrun__line--tool { color: var(--at-primary, #6750a4); }
+.agentrun__line--bad { color: var(--at-error, #b3261e); }
+@media (prefers-reduced-motion: no-preference) {
+	.agentrun--live .agentrun__what { animation: at-pulse 1.6s ease-in-out infinite; }
+}
+@keyframes at-pulse { 50% { opacity: 0.55; } }
 .assistant__form { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; border-top: 1px solid var(--at-outline-variant, rgba(127,127,127,.25)); }
 .assistant__form .at-field { flex: 1; }
 @media (min-width: 1100px) { .shell-body--assistant { margin-right: 416px; } }
