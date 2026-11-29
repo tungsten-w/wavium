@@ -115,9 +115,12 @@ export function Assistant({ onClose, startWith }: { onClose: () => void, startWi
 				{turns.map((t, i) => t.role === 'user'
 					? <div key={i} className="assistant__msg assistant__msg--user">{t.text}</div>
 					: <div key={i} className="assistant__msg assistant__msg--ai">
+						{/* Keyed by kind as well as id: a tool call that needs an OK produces
+						    two steps carrying the same block id, and two siblings with one key
+						    is something React explicitly does not support. */}
 						{t.steps.map((s) => s.kind === 'tool'
-							? <div key={s.id} className="assistant__step at-muted">{s.ok === null ? '…' : s.ok ? '✓' : '✗'} {toolLabel(s.name)}</div>
-							: <div key={s.id} className="assistant__approval" data-request={s.request_id}>
+							? <div key={`tool-${s.id}`} className="assistant__step at-muted">{s.ok === null ? '…' : s.ok ? '✓' : '✗'} {toolLabel(s.name)}</div>
+							: <div key={`approval-${s.id}`} className="assistant__approval" data-request={s.request_id}>
 								<div>{s.summary}</div>
 								{s.decision === 'pending'
 									? <div className="assistant__approval-actions">

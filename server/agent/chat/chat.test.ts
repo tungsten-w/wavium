@@ -278,3 +278,28 @@ test('a trace belongs to one thread: nobody else reads it', async () => {
 	expect((await traceOf('bob', '/agent/v1/chat/bobs-agent')).trace).toHaveLength(3)
 	expect(await route('GET', '/agent/v1/chat/claude-mail?trace=0', 'bob').catch((e: Error) => e)).toMatchObject({ code: 'not_found' })
 })
+
+test('two runners at once: each message is handed to one of them, never to both', async () => {
+	for (const text of ['un', 'deux', 'trois', 'quatre']) await say(db, 'claude-mail', 'alice', 'owner', text)
+	// Reading and claiming are one statement, so this cannot hand the same
+	// message to both callers (ADR 0011: a message is answered once).
+	const [a, b] = await Promise.all([poll(db, 'claude-mail', 4), poll(db, 'claude-mail', 4)])
+	const got = [...a, ...b].map((m) => m.text)
+	expect(got.sort()).toEqual(['deux', 'quatre', 'trois', 'un'])
+	expect(new Set(got).size).toBe(4)
+	// And each caller got its own in order.
+	expect(a.map((m) => m.id)).toEqual([...a].sort((x, y) => x.id - y.id).map((m) => m.id))
+	expect(await poll(db, 'claude-mail', 4)).toEqual([])
+})
+
+test('two messages written in the same moment are two rows, each with its own id', async () => {
+	// The row is read back by RETURNING, not by "the newest row of this agent
+	// and role", which gave both writers the second one (V4-40).
+	const [a, b] = await Promise.all([
+		say(db, 'claude-mail', 'alice', 'owner', 'premier'),
+		say(db, 'claude-mail', 'alice', 'owner', 'second'),
+	])
+	expect(a.id).not.toBe(b.id)
+	expect([a.text, b.text].sort()).toEqual(['premier', 'second'])
+	expect((await thread(db, 'claude-mail', 0, 10)).map((m) => m.text).sort()).toEqual(['premier', 'second'])
+})

@@ -43,6 +43,12 @@ test('streams an answer with tool lines; an approval is decided in the panel; hi
 	expect(req.headers.get('ocs-apirequest')).toBe('true')
 	expect(req.body).toEqual({ messages: [{ role: 'user', content: 'Delete /old.txt' }] })
 
+	// The steps keep the order they happened in. A tool call that needs an OK
+	// shares its block id with its approval, so they must still be two distinct
+	// children (they used to share a React key, which React does not support).
+	const steps = [...container.querySelectorAll('.assistant__step, .assistant__approval')]
+	expect(steps.map((el) => el.className.includes('approval'))).toEqual([false, false, true])
+
 	const card = container.querySelector('[data-request="apr_9"]')!
 	expect(getByText(card, 'Delete /old.txt')).toBeTruthy()
 	await click(getButton(card, 'Approve'))

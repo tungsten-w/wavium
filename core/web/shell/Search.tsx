@@ -50,7 +50,10 @@ export function Search() {
 		const timer = setTimeout(async () => {
 			let providers: Provider[]
 			try { providers = await loadProviders() } catch { return }
-			setGroups([]); setActive(0); setSearched(q); setPending(providers.length)
+			// Texts are one more answer to wait for, below: counting only the
+			// Nextcloud providers made the panel say "No results" while the
+			// Messages search was still in flight.
+			setGroups([]); setActive(0); setSearched(q); setPending(providers.length + 1)
 			for (const p of providers) {
 				ocs<{ name: string, entries: Entry[] }>(`search/providers/${encodeURIComponent(p.id)}/search?term=${encodeURIComponent(q)}&limit=5`, { signal: ctl.signal })
 					.then((r) => {
@@ -72,6 +75,7 @@ export function Search() {
 					setGroups((g) => [...g, { id: 'wavium-messages', name: 'Messages', icon: 'icon-comment', order: 15, entries }].sort((a, b) => a.order - b.order))
 				})
 				.catch(() => {})
+				.finally(() => { if (!ctl.signal.aborted) setPending((n) => n - 1) })
 		}, 300)
 		return () => { clearTimeout(timer); ctl.abort() }
 	}, [term])

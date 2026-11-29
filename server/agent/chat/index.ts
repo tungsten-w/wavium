@@ -98,15 +98,21 @@ export async function say(db: Db, agent: string, owner: string, role: 'owner' | 
 	return message(row!)
 }
 
-/** Owner messages the agent has not picked up yet; marks them picked up. */
+/**
+ * Owner messages the agent has not picked up yet; marks them picked up.
+ *
+ * One statement, not a SELECT followed by an UPDATE: reading and claiming have
+ * to be the same act. Two runners (or two ticks of one) used to be able to
+ * select the same rows before either had marked them, and both would answer
+ * the same message -- which is exactly what ADR 0011 promises cannot happen.
+ */
 export async function poll(db: Db, agent: string, limit: number): Promise<ChatMessage[]> {
 	const rows = await db.q<ChatRow>(
-		`SELECT * FROM ${T(db)} WHERE agent_uid = $1 AND role = 'owner' AND taken_at IS NULL ORDER BY id LIMIT $2`, [agent, limit])
-	if (rows.length) {
-		const at = nowSec()
-		for (const r of rows) await db.q(`UPDATE ${T(db)} SET taken_at = $1 WHERE id = $2`, [at, n(r.id)])
-	}
-	return rows.map(message)
+		`UPDATE ${T(db)} SET taken_at = $1 WHERE id IN (
+			SELECT id FROM ${T(db)} WHERE agent_uid = $2 AND role = 'owner' AND taken_at IS NULL ORDER BY id LIMIT $3
+		) RETURNING *`, [nowSec(), agent, limit])
+	// RETURNING has no order of its own.
+	return rows.sort((a, b) => n(a.id) - n(b.id)).map(message)
 }
 
 export async function thread(db: Db, agent: string, after: number, limit: number): Promise<ChatMessage[]> {

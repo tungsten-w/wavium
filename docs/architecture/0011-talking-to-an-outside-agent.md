@@ -1,6 +1,7 @@
 # 0011: Talking to an agent that runs outside Wavium
 
-Status: accepted (owner's ask 2026-11-25), built in V4-39 (branch `night/V4-39`).
+Status: accepted (owner's ask 2026-11-25), built in V4-39 (branch `night/V4-39`);
+amended by V4-40 (see "Watching the run", below).
 
 ## Goal
 
@@ -39,7 +40,8 @@ someone is typing.
 Owner side (session cookie), `server/agent/chat`:
 
 - `GET /agent/v1/chat` — the agents this user can talk to, and what is waiting
-- `GET /agent/v1/chat/<uid>` — the thread, `?after=<id>` for polling
+- `GET /agent/v1/chat/<uid>` — the thread, `?after=<id>` for polling, and the
+  steps of its runs, `?trace=<seq>` (V4-40)
 - `POST /agent/v1/chat/<uid>` — send
 
 Agent side, two shapes of the same two operations:
@@ -48,6 +50,7 @@ Agent side, two shapes of the same two operations:
 - `GET /agent/v1/chat/-/pending` and `POST /agent/v1/chat/-/say`, plain text,
   for an agent whose runner is a shell script. `-` is where a user id goes and
   a user id cannot contain a slash, so these can never shadow an agent.
+  `POST /agent/v1/chat/-/trace?run=<id>` joined them in V4-40.
 
 Plain text is a deliberate second shape. Building and parsing JSON in `sh` is
 where such runners rot, and the point of the runner is that it needs nothing
@@ -73,11 +76,51 @@ but `curl`.
   when a run fails, times out or says nothing. The silent brief of V4-25 is why
   this is a rule.
 
+## Watching the run (V4-40)
+
+The owner asked to see what the agent is doing while it answers, "comme dans un
+vrai terminal". That does not change the direction of the connection, which is
+the one hard constraint here: the agent still asks, and nothing new is exposed
+to it.
+
+What changes is that a run is no longer a black box between the question and
+the answer. The runner drives the CLI with `--output-format stream-json
+--include-partial-messages` and forwards those lines to a third plain-text
+route, `POST /agent/v1/chat/-/trace?run=<id>`, in small batches as they come.
+
+**The runner still parses nothing.** That was the reason for plain text in the
+first place, and it holds here: `sh` pipes the lines, and the server reads them
+(`server/agent/chat/trace.ts`). One consequence is worth stating plainly: since
+the server already understands the run, it also reads the **answer** off the
+run's `result` line and writes it to the thread itself. A streaming run
+therefore never calls `/say`; the runner only speaks when the run failed.
+
+Rules this adds:
+
+- **A trace is a view of a run, not a second copy of what it touched.** Text is
+  capped, tool arguments and results are short previews, credential-shaped text
+  is blanked before storage, and only the last 2000 steps of an agent are kept
+  (`oc_atrium_agent_trace` is chatter, not a record — unlike the thread, which
+  is kept).
+- **Still nothing new is exposed.** The route takes the same agent token, obeys
+  the same pause, and a trace is readable only by the agent's owner.
+- **A re-sent batch does not answer twice.** The run's `end` step is the mark.
+- **Degrading is normal, not an error.** An instance or a CLI that does not know
+  any of this stores nothing, and the runner answers the V4-39 way rather than
+  telling the owner their agent is broken.
+
+The panel polls one request for the thread and the steps it has not seen, and
+prints each run as a terminal would. There is still no push and no held-open
+stream: the latency of a 1.5s poll during a run is not what the owner waits
+for, and a run they can watch is already the thing they asked for.
+
 ## What is deliberately not here
 
-- No streaming, and no "typing" indicator: there is nothing to stream.
 - No push to the agent. A doorbell webhook (ADR 0006) cannot be delivered to a
   machine with no listener, which is the whole premise.
+- No stream held open between Wavium and the browser for an outside agent, and
+  no "typing" indicator: a run is shown by what it actually did (V4-40), not by
+  pretending somebody is typing.
 - No runner installed by Wavium. `services/agentchat/chat-loop.sh` is shipped
   and documented; starting it is the owner's decision, on their machine.
 - No new credential: the runner uses the agent token that already exists.

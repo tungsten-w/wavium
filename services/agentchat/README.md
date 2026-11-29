@@ -2,7 +2,8 @@
 
 Wavium can talk to an agent that runs **outside** it (V4-39). You write in the
 assistant panel, the agent reads on its own machine, does the work with its own
-AI, and answers in the same thread.
+AI, and answers in the same thread. Since V4-40 you also watch it work: the
+run is printed in the panel like a terminal, as it happens.
 
 Nothing here is installed by Wavium, and nothing here is required: an instance
 without this runner simply has an agent that never answers.
@@ -32,11 +33,29 @@ uses for everything else. No new credential, no new port.
 | --- | --- |
 | `GET /agent/v1/chat/-/pending` | The waiting messages, one per block, and marks them taken |
 | `POST /agent/v1/chat/-/say` | The request body is what the agent says |
+| `POST /agent/v1/chat/-/trace?run=<id>` | The run as it happens: the CLI's `stream-json` lines, forwarded (V4-40) |
 
 `-` is where a user id goes, and a user id can never contain a slash, so these
 can never shadow somebody's agent. They are plain text on purpose: building and
 parsing JSON in a shell script is where such scripts rot, and the point of this
 runner is that it needs nothing but `curl`.
+
+That rule is why the trace works the way it does. The script asks the CLI for
+`--output-format stream-json --include-partial-messages` and pipes the lines
+straight through in small batches; it never looks inside one. Wavium does the
+reading: each line becomes a step of the run (output, thinking, a tool call, a
+tool result), and the **answer is read off the run's `result` line**, so a
+streaming run posts nothing to `/say` at all. The reply is plain text
+(`stored=<n> answered=<0|1>`), which a `case` can read.
+
+Two things follow:
+
+- An instance that predates V4-40, or a CLI that does not know those flags,
+  stores nothing — and the runner notices and answers the V4-39 way instead of
+  reporting a failure. `WAVIUM_CHAT_STREAM=0` chooses that on purpose.
+- A trace is a *view* of a run, never a copy of what it touched: text is
+  capped, tool arguments and results are short previews, credential-shaped text
+  is blanked, and only the last 2000 steps of an agent are kept.
 
 An agent that speaks MCP can use the tools `chat_poll` and `chat_say` instead —
 same thing, same rules.
@@ -72,6 +91,9 @@ Two traps worth knowing, both met while installing this for real:
 | `WAVIUM_CHAT_TIMEOUT` | `900` | Longest run before it is cut |
 | `WAVIUM_CHAT_ONCE` | `0` | `1` = answer one batch and exit (a cron line, or the tests) |
 | `WAVIUM_CURL_OPTS` | empty | Extra curl options, e.g. `--cacert` for a private CA |
+| `WAVIUM_CHAT_STREAM` | `1` | `0` = one answer at the end, nothing forwarded (V4-39's behaviour) |
+| `WAVIUM_CHAT_TRACE_BATCH` | `40` | Lines buffered before a batch is forwarded |
+| `WAVIUM_CHAT_TRACE_FLUSH` | `1` | Seconds a half-full batch waits, so a long think still shows |
 | `CLAUDE_BIN` | from `PATH` | The binary to run |
 
 ## What it promises
@@ -85,6 +107,9 @@ Two traps worth knowing, both met while installing this for real:
   put on a command line, where `ps` would show it.
 - **One bad turn does not poison the next.** The Claude session id is kept for
   continuity and dropped when a run fails.
+- **A run that was watched is still answered once.** The server reads the
+  answer off the run's result, and a batch the runner sent twice does not
+  answer twice (the run's `end` step is the mark).
 
 Tested for real — fake Wavium, fake `claude` — in
 `server/agent/chat/loop.test.ts`.
