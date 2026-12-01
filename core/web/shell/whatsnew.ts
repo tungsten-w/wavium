@@ -23,6 +23,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
 	{
+		version: 'v4.5',
+		date: '2026-12-01',
+		headline: 'A ✅ for the mail you have dealt with.',
+		items: [
+			'Press the tick on a message, in the list or while reading it, and it carries a ✅: "dealt with, nothing left to do".',
+			'It is one of Mail\'s own tags, stored as an IMAP keyword, so the same tick shows on your phone and in any other mail client -- and it is there on every account without you creating it.',
+			'Your agents can tick mail off as well, and ask for what is left to do. Sorting says what a mail is; only you or your agent can say it is dealt with.',
+			'You can watch an agent work: the assistant panel shows a run as it happens -- the text as it arrives, every tool it reaches for, and how long it took -- instead of only its final answer.',
+		],
+	},
+	{
 		version: 'v4.4',
 		date: '2026-11-25',
 		headline: 'Your own agents get a chat window.',

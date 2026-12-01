@@ -20,6 +20,8 @@ use OCA\Mail\Contracts\IMailTransmission;
 use OCA\Mail\Contracts\ITrustedSenderService;
 use OCA\Mail\Contracts\IUserPreferences;
 use OCA\Mail\Db\Message;
+use OCA\Mail\Db\Tag;
+use OCA\Mail\Db\TagMapper;
 use OCA\Mail\Exception\ClientException;
 use OCA\Mail\Exception\ServiceException;
 use OCA\Mail\Http\AttachmentDownloadResponse;
@@ -92,6 +94,7 @@ class MessagesController extends Controller {
 		private ICacheFactory $cacheFactory,
 		private DelegationService $delegationService,
 		private TriageService $triage,
+		private ?TagMapper $tags = null,
 	) {
 		parent::__construct($appName, $request);
 		$this->l10n = $l10n;
@@ -1048,6 +1051,12 @@ class MessagesController extends Controller {
 			$account = $this->accountService->find($effectiveUserId, $mailbox->getAccountId());
 		} catch (DoesNotExistException $e) {
 			return new JSONResponse([], Http::STATUS_FORBIDDEN);
+		}
+
+		// Atrium (V4-41): the ✅ tag is created on demand, so the tick in the
+		// message list works on an instance whose accounts predate the tag.
+		if ($imapLabel === Tag::LABEL_DONE) {
+			($this->tags ?? \OCP\Server::get(TagMapper::class))->ensureDoneTag($this->userId);
 		}
 
 		try {

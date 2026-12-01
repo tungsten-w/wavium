@@ -542,6 +542,16 @@ export async function getThread(id: number): Promise<Message[]> {
 /** P4-1: snooze into the account's snooze folder until `at` (unix s); Mail's WakeJob brings it back. */
 export const snoozeMessage = (id: number, at: number, snoozeMailboxId: number) => mail(`/messages/${id}/snooze`, { method: 'POST', body: { unixTimestamp: at, destMailboxId: snoozeMailboxId } })
 
+/**
+ * The ✅ tag (V4-41): "dealt with, nothing left to do". `Tag::LABEL_DONE` on the
+ * PHP side, where it is created on demand for every user -- a tag of Mail's own
+ * rather than a reading of the classification, because being dealt with is
+ * something a person did, not something a classifier can know.
+ */
+export const DONE_LABEL = '$done'
+/** Whether a mail carries the ✅ tag. */
+export const isDone = (m: { tags?: Record<string, Tag> }): boolean => !!m.tags?.[DONE_LABEL]
+
 /** P4-1: tags (Mail's own; stored as IMAP keywords, so other clients see them). */
 export interface Tag { id: number, displayName: string, imapLabel: string, color: string, isDefaultTag?: boolean }
 export const listTags = () => mail<Tag[]>('/tags')

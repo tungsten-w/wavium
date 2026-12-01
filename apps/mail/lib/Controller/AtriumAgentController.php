@@ -13,6 +13,8 @@ use OC\Agent\InternalAuth;
 use OCA\Mail\Contracts\IMailManager;
 use OCA\Mail\Db\LocalMessage;
 use OCA\Mail\Db\Message;
+use OCA\Mail\Db\Tag;
+use OCA\Mail\Db\TagMapper;
 use OCA\Mail\IMAP\IMAPClientFactory;
 use OCA\Mail\Service\AccountService;
 use OCA\Mail\Service\Attachment\AttachmentService;
@@ -50,6 +52,7 @@ class AtriumAgentController extends Controller {
 		private OutboxService $outbox,
 		private AttachmentService $attachments,
 		private ITimeFactory $time,
+		private TagMapper $tags,
 		private LoggerInterface $logger,
 		private ?IClientService $http = null,
 	) {
@@ -194,6 +197,30 @@ class AtriumAgentController extends Controller {
 				$this->mailManager->flagMessage($account, $mailbox->getName(), $message->getUid(), $flag, (bool)$value);
 			}
 			return new JSONResponse(['ok' => true]);
+		});
+	}
+
+	/**
+	 * The ✅ keyword (V4-41): "dealt with, nothing left to do".
+	 *
+	 * Mail's own tags are a store of their own, not a reading of the
+	 * classification, so marking a mail done writes the row the Tags dialog
+	 * writes and sends the keyword to the mail server -- a phone sees the same
+	 * tick. Only that one keyword: the agent layer's vocabulary is fixed
+	 * (server/agent/mail/tags.ts), and this endpoint is not a way to invent
+	 * keywords on someone's mail server.
+	 */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function keyword(string $uid, int $id, string $label, bool $value): Response {
+		return $this->guard(function () use ($uid, $id, $label, $value) {
+			if ($label !== Tag::LABEL_DONE) {
+				return self::error(Http::STATUS_BAD_REQUEST, "Unknown keyword $label");
+			}
+			[$account, $mailbox, $message] = $this->load($uid, $id);
+			$tag = $this->tags->ensureDoneTag($uid);
+			$this->mailManager->tagMessage($account, $mailbox->getName(), $message, $tag, $value);
+			return new JSONResponse(['ok' => true, 'done' => $value]);
 		});
 	}
 

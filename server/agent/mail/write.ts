@@ -10,8 +10,8 @@ import { arr, boolean, int, obj, type Schema, str } from '../schema'
 import type { Tool, ToolCtx } from '../tools'
 import { AgentError, iso, nowSec, randomToken, stableJson } from '../util'
 import { draftKey, parseDraftKey } from './keys'
-import { accountsOf, attachmentsFromMeta, mailScope, needsFetch, rowsForKey, storedBody } from './read'
-import { CORRECTED_BY_USER, CUMULATIVE_TAGS, patchFor, TAGGED_BY_AGENT, tagsOf, WAVIUM_TAGS } from './tags'
+import { accountsOf, attachmentsFromMeta, isDone, mailScope, needsFetch, rowsForKey, storedBody } from './read'
+import { CORRECTED_BY_USER, CUMULATIVE_TAGS, DONE, DONE_LABEL, patchFor, splitTags, TAGGED_BY_AGENT, tagsOf, WAVIUM_TAGS } from './tags'
 
 export const INLINE_MAX = 262_144
 export const UPLOAD_MAX = 25 * 1024 * 1024
@@ -41,6 +41,8 @@ export interface DraftInput {
 export interface MailBridge {
 	fetchBody(uid: string, id: number): Promise<void>
 	flags(uid: string, id: number, flags: { seen?: boolean, flagged?: boolean }): Promise<void>
+	/** Set or clear one of Mail's own tags (only the ✅ keyword, V4-41). */
+	keyword(uid: string, id: number, label: string, value: boolean): Promise<void>
 	move(uid: string, id: number, dest: number): Promise<void>
 	trash(uid: string, id: number): Promise<void>
 	attachment(uid: string, id: number, part: string): Promise<{ content: Uint8Array, filename: string, contentType: string }>
@@ -54,6 +56,7 @@ export function phpBridge(core: LayerCore): MailBridge {
 	const bridge: MailBridge = {
 		fetchBody: async (uid, id) => { await call('body', { uid, id }) },
 		flags: async (uid, id, flags) => { await call('flags', { uid, id, flags }) },
+		keyword: async (uid, id, label, value) => { await call('keyword', { uid, id, label, value }) },
 		move: async (uid, id, dest) => { await call('move', { uid, id, dest }) },
 		trash: async (uid, id) => { await call('trash', { uid, id }) },
 		async attachment(uid, id, part) {
@@ -229,6 +232,16 @@ async function triageRow(ctx: ToolCtx, account: number, hash: string): Promise<R
 	return r
 }
 
+/**
+ * The tags of one mail as they stand: the words read off the classification,
+ * plus ✅ when Mail's tag store has the keyword on it (V4-41).
+ */
+async function tagsNow(ctx: ToolCtx, account: number, hash: string, key: string): Promise<string[]> {
+	const { row } = await rowFor(ctx, key)
+	const derived: string[] = tagsOf(await triageRow(ctx, account, hash) as never)
+	return await isDone(ctx.db, ctx.grantor, row) ? [...derived, DONE] : derived
+}
+
 /** Best row of a mail for a write (not one that is gone from the server). */
 async function rowFor(ctx: ToolCtx, key: string) {
 	const found = await rowsForKey(ctx.db, ctx.grantor, key)
@@ -265,13 +278,13 @@ export function mailWrites(bridge: MailBridge): Tool[] {
 		},
 		{
 			name: 'mail_message_tag',
-			description: `Tag a mail: ${WAVIUM_TAGS.join(', ')}. A tag says what the mail is, so it writes the classification the Mail UI shows; it never moves or deletes anything -- "spam" is a word, not a folder. remove only takes important and urgent: for the others, add the right tag instead. Refused on a mail the owner classified by hand.`,
+			description: `Tag a mail: ${WAVIUM_TAGS.join(', ')}. The first five say what the mail is, so they write the classification the Mail UI shows; "${DONE}" says it is dealt with and nothing is left to do, and is a tag of Mail's own (the owner and their phone see a ✅ on it). Nothing is moved or deleted -- "spam" is a word, not a folder. remove takes important, urgent and ${DONE}: for the others, add the right tag instead. The five are refused on a mail the owner classified by hand; ${DONE} is not, since it says nothing about what the mail is.`,
 			area: 'mail',
 			action: 'write',
 			input: obj({
 				message_key: str(),
 				add: arr(str(undefined, { enum: [...WAVIUM_TAGS] }), 'Tags to set', { maxItems: WAVIUM_TAGS.length }),
-				remove: arr(str(undefined, { enum: [...CUMULATIVE_TAGS] }), 'Tags to clear', { maxItems: CUMULATIVE_TAGS.length }),
+				remove: arr(str(undefined, { enum: [...CUMULATIVE_TAGS, DONE] }), 'Tags to clear', { maxItems: CUMULATIVE_TAGS.length + 1 }),
 			}, ['message_key']),
 			// prepare/execute rather than run, for the line the owner reads in
 			// Settings > Agents > Activity: "Tagged \"Dinner?\" as important, urgent"
@@ -281,23 +294,33 @@ export function mailWrites(bridge: MailBridge): Tool[] {
 			// button overrides it and locks the mail against the agent.
 			prepare: async (ctx, input) => {
 				const key = String(input.message_key)
-				const add = asList(input.add)
-				const remove = asList(input.remove)
-				const patch = patchFor(add, remove)
+				const asked = splitTags(asList(input.add), asList(input.remove))
+				// ✅ and the five words land in two different stores, so a call that
+				// only ticks a mail off writes no classification at all.
+				const patch = asked.add.length || asked.remove.length ? patchFor(asked.add, asked.remove) : {}
 				const { row, account } = await rowFor(ctx, key)
 				const existing = await triageRow(ctx, num(account.id), String(row.msg_hash))
 				// The owner's own "Wrong?" answer is the last word (V4-10): an agent
-				// does not get to overrule the person whose mail it is.
-				if (existing && String(existing.model ?? '') === CORRECTED_BY_USER) {
+				// does not get to overrule the person whose mail it is. It says what
+				// the mail *is*, which is not what ✅ claims -- a mail the owner filed
+				// by hand can still be dealt with.
+				if (Object.keys(patch).length && existing && String(existing.model ?? '') === CORRECTED_BY_USER) {
 					throw new AgentError('conflict', 'The owner classified this mail by hand; an agent cannot change its tags')
 				}
-				const what = [add.length ? `as ${add.join(', ')}` : '', remove.length ? `no longer ${remove.join(', ')}` : ''].filter(Boolean).join(', ')
-				return { payload: { key, account: num(account.id), hash: String(row.msg_hash), patch }, summary: `Tagged "${String(row.subject ?? '')}" ${what}`.slice(0, 200), ref: key }
+				const added = [...asked.add, ...(asked.done === true ? [DONE] : [])]
+				const removed = [...asked.remove, ...(asked.done === false ? [DONE] : [])]
+				const what = [added.length ? `as ${added.join(', ')}` : '', removed.length ? `no longer ${removed.join(', ')}` : ''].filter(Boolean).join(', ')
+				return { payload: { key, account: num(account.id), hash: String(row.msg_hash), id: num(row.id), patch, done: asked.done }, summary: `Tagged "${String(row.subject ?? '')}" ${what}`.slice(0, 200), ref: key }
 			},
 			execute: async (ctx, payload) => {
-				const { key, account, hash, patch } = payload as { key: string, account: number, hash: string, patch: Record<string, unknown> }
+				const { key, account, hash, id, patch, done } = payload as { key: string, account: number, hash: string, id: number, patch: Record<string, unknown>, done: boolean | null }
+				// ✅ goes where Mail keeps its tags, through the same service the Tags
+				// dialog uses, so the keyword reaches the mail server too.
+				if (done !== null) await bridge.keyword(ctx.grantor, id, DONE_LABEL, done)
 				const T = ctx.db.t('mail_triage')
 				const cols = Object.keys(patch)
+				// Only ✅ was asked for: no classification column to write.
+				if (!cols.length) return { message_key: key, tags: await tagsNow(ctx, account, hash, key) }
 				const existing = await triageRow(ctx, account, hash)
 				if (existing) {
 					const params: unknown[] = []
@@ -313,7 +336,7 @@ export function mailWrites(bridge: MailBridge): Tool[] {
 					const values = [account, hash, 'agent', TAGGED_BY_AGENT, nowSec(), ...cols.map((c) => patch[c])]
 					await ctx.db.q(`INSERT INTO ${T} (${names.join(', ')}) VALUES (${values.map((_, i) => `$${i + 1}`).join(', ')})`, values)
 				}
-				return { message_key: key, tags: tagsOf(await triageRow(ctx, account, hash) as never) }
+				return { message_key: key, tags: await tagsNow(ctx, account, hash, key) }
 			},
 		},
 		{

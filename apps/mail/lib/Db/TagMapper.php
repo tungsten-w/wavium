@@ -213,6 +213,43 @@ class TagMapper extends QBMapper {
 		return self::DISCOVERED_COLORS[self::colorIndex($imapLabel)];
 	}
 
+	/** The ✅ tag's colour: green, and dark enough to read as text on its own chip. */
+	public const DONE_COLOR = '#2e7d32';
+
+	/**
+	 * The ✅ tag of one user ("dealt with, nothing left to do"), created if it is
+	 * not there yet (V4-41).
+	 *
+	 * It is a tag like any other -- an IMAP keyword, so a phone and every other
+	 * mail client see it -- and deliberately not a sixth word read off the
+	 * classification (server/agent/mail/tags.ts): "done" is something a person or
+	 * their agent did, never something a classifier can know.
+	 *
+	 * On demand rather than in a migration, because createDefaultTags() only runs
+	 * when a mail account is added: an instance that already has its accounts
+	 * would otherwise never get the tag. Called when the tag list is read and
+	 * before a mail is marked done, so both paths can count on it existing.
+	 */
+	public function ensureDoneTag(string $userId): Tag {
+		try {
+			return $this->getTagByImapLabel(Tag::LABEL_DONE, $userId);
+		} catch (DoesNotExistException) {
+			$tag = new Tag();
+			$tag->setUserId($userId);
+			$tag->setImapLabel(Tag::LABEL_DONE);
+			$tag->setDisplayName(Tag::NAME_DONE);
+			$tag->setColor(self::DONE_COLOR);
+			$tag->setIsDefaultTag(true);
+			try {
+				return $this->insert($tag);
+			} catch (\OCP\DB\Exception $e) {
+				// (user_id, imap_label) is unique: another request created it
+				// between the read and the write. Theirs is as good as ours.
+				return $this->getTagByImapLabel(Tag::LABEL_DONE, $userId);
+			}
+		}
+	}
+
 	/**
 	 * Create some default system tags
 	 *
@@ -264,6 +301,8 @@ class TagMapper extends QBMapper {
 		foreach ($toInsert as $entity) {
 			$this->insert($entity);
 		}
+		// Atrium (V4-41): and the ✅ tag, which has its own colour and name.
+		$this->ensureDoneTag($account->getUserId());
 	}
 
 	public function deleteDuplicates(): void {

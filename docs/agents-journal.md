@@ -466,3 +466,39 @@ HEAD instead — they had never been committed, so an hour of work went with
 them. The break-it-and-watch-it-fail habit is right, but the undo has to be a
 copy taken first, not the index. Everything was rewritten from the session and
 committed before the next experiment.
+
+## V4-41, and a tag that could not be a sixth word — 2026-12-01
+
+The ask was four words long: a ✅ tag for mail that needs nothing more. The
+first question it raised was where it belongs, and that one was worth the
+detour. Wavium already has two things called tags: the five words V4-24 gave an
+agent, which are a *reading* of the classification and therefore stored nowhere,
+and Mail's own tags, which are rows plus a keyword on the mail server.
+
+The pull was to make ✅ the sixth word — one list, one tool, one vocabulary.
+That would have been wrong, and the reason is the whole point of V4-24's design:
+the five are derived because a classifier can answer them. Nothing in
+`questions.json` can answer "have you dealt with this". A column for it would
+have been a classification of an act, kept in the table that holds beliefs about
+the mail, and the UI and the agent would have had to agree on a threshold for
+something that has none.
+
+So the vocabulary now spans two stores, and the code says so out loud:
+`splitTags()` separates them at the door, `patchFor()` refuses `done` with a
+sentence explaining it has no column to write, and the conflict rule — the
+owner's hand-made answer wins — applies only to the five, because being dealt
+with makes no claim about what a mail *is*.
+
+The second thing: how the tag reaches an instance that already exists. A
+migration was the obvious answer and the wrong one. `occ upgrade` runs an app's
+migrations when its `info.xml` version moves, and the deploy path deliberately
+does not move it; the entrypoint runs *core* migrations by hand for exactly that
+reason. `createDefaultTags()` was no better — it only ever runs when an account
+is added, and this instance's accounts are a month old. Created on demand it is,
+in the three places that need it to exist, idempotent and racing safely on its
+own unique index. No schema change at all for a feature that adds a tag.
+
+Also worth writing down: the break-it-and-watch-it-fail habit paid for itself
+immediately. The first version of the ✅ test passed with the code broken —
+nothing asserted that a *listed* row carries the tag, only that the write
+returned it. The missing assertion was the test.

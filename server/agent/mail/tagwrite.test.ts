@@ -12,20 +12,29 @@ import { beforeEach, expect, test } from 'bun:test'
 import { type Db, migrate, wrap } from '../db'
 import type { Tool, ToolCtx } from '../tools'
 import { AgentError } from '../util'
-import { classify, seedMail } from './fixture'
+import { classify, keywordOn, seedMail } from './fixture'
 import { md5 } from './keys'
 import { listMessages } from './read'
 import { mailWrites, type MailBridge } from './write'
-import { CORRECTED_BY_USER, TAGGED_BY_AGENT } from './tags'
+import { CORRECTED_BY_USER, DONE, DONE_LABEL, TAGGED_BY_AGENT } from './tags'
 
 let db: Db
 let touched: string[]
 let tool: Tool
 
 /** A bridge that records anything that would reach the mail server. */
+let keywords: Array<[string, number, string, boolean]>
 const bridge = (): MailBridge => ({
 	fetchBody: async () => { touched.push('fetchBody') },
 	flags: async () => { touched.push('flags') },
+	// The ✅ keyword is the one write that does reach the mail server, through
+	// PHP; the fake records it and tags the mail the way PHP would.
+	keyword: async (uid, id, label, value) => {
+		keywords.push([uid, id, label, value])
+		const [m] = await db.q<{ message_id: unknown }>(`SELECT message_id FROM oc_mail_messages WHERE id = $1`, [id])
+		if (value) await keywordOn(db, uid, label, String(m.message_id))
+		else await db.q(`DELETE FROM oc_mail_message_tags WHERE imap_message_id = $1 AND tag_id IN (SELECT id FROM oc_mail_tags WHERE user_id = $2 AND imap_label = $3)`, [String(m.message_id), uid, label])
+	},
 	move: async () => { touched.push('move') },
 	trash: async () => { touched.push('trash') },
 	attachment: async () => { touched.push('attachment'); throw new Error('unused') },
@@ -51,6 +60,7 @@ beforeEach(async () => {
 	await migrate(db)
 	await seedMail(db)
 	touched = []
+	keywords = []
 	tool = mailWrites(bridge()).find((t) => t.name === 'mail_message_tag')!
 })
 
@@ -130,6 +140,57 @@ test('what the agent set, the agent can find again: the tag filter', async () =>
 	expect(await subjects('etudes')).toEqual(['Invoice'])
 	expect(await subjects('promo')).toEqual([])
 	await expect(listMessages(db, 'ann', { tag: 'nope' })).rejects.toThrow(AgentError)
+})
+
+test('✅ is Mail\'s own tag: it goes to the mail server, not to the classification', async () => {
+	const k = key(1, '<c@x>')
+	expect(await tag({ message_key: k, add: [DONE] })).toEqual({ message_key: k, tags: ['promo', DONE] })
+	// The keyword went out as a keyword, on the mail's own row (id 4).
+	expect(keywords).toEqual([['ann', 4, DONE_LABEL, true]])
+	// And the classification was not touched: ✅ says nothing about what it is.
+	const row = await triage(1, '<c@x>')
+	expect(row.category).toBe('ads')
+	expect(row.model).toBe('mock-small')
+	// Undone again, with nothing invented in its place.
+	expect(await tag({ message_key: k, remove: [DONE] })).toEqual({ message_key: k, tags: ['promo'] })
+	expect(keywords[1]).toEqual(['ann', 4, DONE_LABEL, false])
+})
+
+test('✅ and a word in one call reach both stores', async () => {
+	const k = key(1, '<b@x>')
+	expect(await tag({ message_key: k, add: ['important', DONE] })).toEqual({ message_key: k, tags: ['important', DONE] })
+	expect(Number((await triage(1, '<b@x>')).needs_action)).toBe(1)
+	expect(keywords).toEqual([['ann', 3, DONE_LABEL, true]])
+	expect(lastSummary).toBe('Tagged "Re: Hello" as important, done')
+})
+
+test('a mail the owner classified by hand can still be ticked off', async () => {
+	// The conflict rule is about what a mail *is* (V4-10); being dealt with is
+	// not a claim about that, so ✅ alone goes through.
+	await classify(db, 1, '<b@x>', 'personal', { model: CORRECTED_BY_USER, confidence: 1 })
+	expect(await tag({ message_key: key(1, '<b@x>'), add: [DONE] })).toEqual({ message_key: key(1, '<b@x>'), tags: [DONE] })
+	await expect(tag({ message_key: key(1, '<b@x>'), add: ['spam', DONE] })).rejects.toMatchObject({ code: 'conflict' })
+})
+
+test('what is left to do: the done filter, and ✅ in the tag filter', async () => {
+	const subjects = async (input: Record<string, unknown>) => (await listMessages(db, 'ann', input)).messages.map((m) => m.subject)
+	expect(await subjects({ done: true })).toEqual([])
+	expect(await subjects({ done: false })).toEqual(['Invoice', 'Re: Hello', 'Hello'])
+	await tag({ message_key: key(1, '<c@x>'), add: [DONE] })
+	expect(await subjects({ done: true })).toEqual(['Invoice'])
+	expect(await subjects({ tag: DONE })).toEqual(['Invoice'])
+	// And the row says so, in the vocabulary's order: the word, then the tick.
+	expect((await listMessages(db, 'ann', { done: true })).messages[0].tags).toEqual(['promo', DONE])
+	expect(await subjects({ done: false })).toEqual(['Re: Hello', 'Hello'])
+	// Both planes at once: dealt with *and* promo.
+	expect(await subjects({ tag: [DONE, 'promo'] })).toEqual(['Invoice'])
+})
+
+test('another user\'s ✅ on the same mail is not this owner\'s answer', async () => {
+	// Same Message-ID, bob's tag row: ann's mail is not dealt with.
+	await keywordOn(db, 'bob', DONE_LABEL, '<c@x>')
+	expect((await listMessages(db, 'ann', { tag: 'promo' })).messages[0].tags).toEqual(['promo'])
+	expect((await listMessages(db, 'ann', { done: true })).messages).toEqual([])
 })
 
 test('every row carries its tags, so a list says what each mail is', async () => {

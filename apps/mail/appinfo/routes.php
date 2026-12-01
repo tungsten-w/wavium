@@ -13,6 +13,7 @@ return [
 		// Atrium agent layer (internal calls from the Bun server only).
 		['name' => 'atrium_agent#body', 'url' => '/api/atrium-agent/body', 'verb' => 'POST'],
 		['name' => 'atrium_agent#flags', 'url' => '/api/atrium-agent/flags', 'verb' => 'POST'],
+		['name' => 'atrium_agent#keyword', 'url' => '/api/atrium-agent/keyword', 'verb' => 'POST'],
 		['name' => 'atrium_agent#move', 'url' => '/api/atrium-agent/move', 'verb' => 'POST'],
 		['name' => 'atrium_agent#trash', 'url' => '/api/atrium-agent/trash', 'verb' => 'POST'],
 		['name' => 'atrium_agent#attachment', 'url' => '/api/atrium-agent/attachment', 'verb' => 'POST'],

@@ -323,6 +323,25 @@ test('tags: chips in the list; Tags… adds one, creates a new one', async () =>
 	delete (inbox[1] as { tags?: unknown }).tags
 })
 
+test('✅: one press marks a mail done, a second one takes it back', async () => {
+	// V4-41: the ✅ tag is one of Mail's own, so the press is a keyword write
+	// ($done) -- the same call the Tags dialog makes, and the mail server gets it.
+	const done = { id: 7, displayName: '✅', imapLabel: '$done', color: '#2e7d32' }
+	server
+		.on('PUT', '/apps/mail/api/messages/11/tags/%24done', () => done)
+		.on('DELETE', '/apps/mail/api/messages/11/tags/%24done', () => done)
+	const { container } = await renderApp('mail', MailApp.Component!, '/view/inbox')
+	await waitFor(() => getByText(container, 'Dinner on Friday?'))
+	const row = getByText(container, 'Dinner on Friday?').closest('li')!
+	await click(getButton(row, 'Mark as done'))
+	await waitFor(() => server.calls('PUT', '/apps/mail/api/messages/11/tags/%24done').length === 1)
+	// The chip appears, and the button now offers to undo it.
+	await waitFor(() => getByText(row, '✅'))
+	await click(getButton(row, 'Not done after all'))
+	await waitFor(() => server.calls('DELETE', '/apps/mail/api/messages/11/tags/%24done').length === 1)
+	await waitFor(() => queryByText(row, '✅') ? null : true)
+})
+
 test('formatting: the message goes out as HTML with a plain-text part', async () => {
 	server
 		.on('POST', '/apps/mail/api/outbox', (req) => ({ id: 78, ...(req.body as object) }))

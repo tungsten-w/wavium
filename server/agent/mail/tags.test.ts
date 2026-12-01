@@ -1,19 +1,44 @@
 // SPDX-FileCopyrightText: 2026 Wavium contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The five tags (V4-24): the reading of the classification, and the write that
-// makes a tag true. Pure functions, so the whole truth table is cheap to check
-// -- including the edges of the one threshold, which is where a classifier
-// disagreeing with the UI would show up.
+// The tags: the five of V4-24 read off the classification, the write that makes
+// one of them true, and ✅ `done` (V4-41), which is not in those columns at all.
+// Pure functions, so the whole truth table is cheap to check -- including the
+// edges of the one threshold, which is where a classifier disagreeing with the
+// UI would show up.
 import { expect, test } from 'bun:test'
 import { AgentError } from '../util'
-import { CUMULATIVE_TAGS, EXCLUSIVE_TAGS, patchFor, SURE, tagsOf, WAVIUM_TAGS } from './tags'
+import { CUMULATIVE_TAGS, DERIVED_TAGS, DONE, DONE_LABEL, EXCLUSIVE_TAGS, patchFor, splitTags, SURE, tagsOf, WAVIUM_TAGS } from './tags'
 
 const t = (over: Record<string, unknown> = {}) => ({ category: 'personal', category_confidence: 0.9, urgency: 'whenever', needs_reply: 0, needs_action: 0, has_deadline: 0, suspicious: 0, ...over })
 
-test('the vocabulary is the two planes, and nothing else', () => {
-	expect(WAVIUM_TAGS).toEqual(['spam', 'promo', 'important', 'urgent', 'etudes'])
-	expect([...EXCLUSIVE_TAGS, ...CUMULATIVE_TAGS].sort()).toEqual([...WAVIUM_TAGS].sort())
+test('the vocabulary is the two planes plus done, and nothing else', () => {
+	expect(DERIVED_TAGS).toEqual(['spam', 'promo', 'important', 'urgent', 'etudes'])
+	expect([...EXCLUSIVE_TAGS, ...CUMULATIVE_TAGS].sort()).toEqual([...DERIVED_TAGS].sort())
+	// ✅ is in the vocabulary an agent may use, but not in the derived plane.
+	expect(WAVIUM_TAGS).toEqual([...DERIVED_TAGS, DONE])
+	expect(DONE_LABEL).toBe('$done')
+})
+
+test('no classification makes a mail done: ✅ cannot be read off those columns', () => {
+	// Whatever the classifier says, tagsOf() never claims a mail is dealt with.
+	for (const over of [{}, { category: 'etudes' }, { needs_action: 1 }, { urgency: 'now' }, { suspicious: 1 }]) {
+		expect(tagsOf(t(over))).not.toContain(DONE)
+	}
+	expect(() => patchFor([DONE], [])).toThrow(/Mail's own/)
+	expect(() => patchFor([], [DONE])).toThrow(/Mail's own/)
+})
+
+test('splitTags sends each tag to the store that holds it', () => {
+	expect(splitTags(['important'], ['urgent'])).toEqual({ done: null, add: ['important'], remove: ['urgent'] })
+	expect(splitTags([DONE], [])).toEqual({ done: true, add: [], remove: [] })
+	expect(splitTags([], [DONE])).toEqual({ done: false, add: [], remove: [] })
+	// Both at once: ✅ goes to Mail's tags, the word to the classification.
+	expect(splitTags(['etudes', DONE], [])).toEqual({ done: true, add: ['etudes'], remove: [] })
+	// The vocabulary is checked here, once, for both stores.
+	expect(() => splitTags(['vacances'], [])).toThrow(AgentError)
+	expect(() => splitTags([DONE], [DONE])).toThrow(/same tag/)
+	expect(() => splitTags([], [])).toThrow(/Nothing to change/)
 })
 
 test('an unclassified mail has no tag at all', () => {
@@ -86,7 +111,7 @@ test('important and urgent write the signals they are read from', () => {
 })
 
 test('what it writes is what it then reads back', () => {
-	for (const tag of WAVIUM_TAGS) {
+	for (const tag of DERIVED_TAGS) {
 		expect(tagsOf({ ...t({ category: null }), ...patchFor([tag], []) })).toContain(tag)
 	}
 })
@@ -104,4 +129,6 @@ test('removing a category tag is refused, and says what to do instead', () => {
 	}
 	// The cumulative ones remove cleanly.
 	for (const tag of CUMULATIVE_TAGS) expect(() => patchFor([], [tag])).not.toThrow()
+	// And ✅ undoes without inventing anything: the mail is simply not dealt with.
+	expect(splitTags([], [DONE]).done).toBe(false)
 })

@@ -14,7 +14,7 @@ import { UnsubscribeBanner } from './Unsubscribe'
 import { MailStatus } from './Status'
 import { mismatchText, senderMismatch } from './spoof'
 import { archiveTarget, favoriteBoxes, filterName, kindBoxes, labelQuery, readFilter, sortBoxes, writeFilter, type ViewKind } from './labels'
-import { addressText, deleteMailbox, deleteMessage, displayAddress, folderLabel, formatAddress, getMessageBody, listAccounts, listMailboxes, listMerged, listByLabel, filterCategories, noLabel, defaultLabel, starredLabel, type LabelFilter, curatedHides, curatedTitle, loadCuratedHides, listOutbox, mailboxIcon, markAllRead, moveMessage, renameMailbox, createMailbox, deleteOutbox, searchFilter, setFlags, specialMailbox, syncMailbox, triageFor, reclassify, correctTriage, suggestReply, undoDelete, snoozeMessage, patchAccount, categoryLabels, urgencyLabels, type Triage, type Account, type Mailbox, type Message, type MessageBody, type LocalMessage } from './api'
+import { DONE_LABEL, isDone, removeTag, setTag, addressText, deleteMailbox, deleteMessage, displayAddress, folderLabel, formatAddress, getMessageBody, listAccounts, listMailboxes, listMerged, listByLabel, filterCategories, noLabel, defaultLabel, starredLabel, type LabelFilter, curatedHides, curatedTitle, loadCuratedHides, listOutbox, mailboxIcon, markAllRead, moveMessage, renameMailbox, createMailbox, deleteOutbox, searchFilter, setFlags, specialMailbox, syncMailbox, triageFor, reclassify, correctTriage, suggestReply, undoDelete, snoozeMessage, patchAccount, categoryLabels, urgencyLabels, type Triage, type Account, type Mailbox, type Message, type MessageBody, type LocalMessage } from './api'
 import './style.css'
 
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e)
@@ -262,6 +262,24 @@ function Mail() {
 			setMessages((ms) => (ms ?? []).map((m) => m.databaseId === message.databaseId ? { ...m, flags: { ...m.flags, ...flags } } : m))
 		} catch (e) { toast.error(errorText(e)) }
 	}
+	/**
+	 * V4-41: ✅ "dealt with, nothing left to do". Mail's own tag, so the tick
+	 * reaches the mail server as a keyword and a phone shows it too; the PHP side
+	 * creates the tag the first time it is used.
+	 */
+	const toggleDone = async (message: Message) => {
+		const on = !isDone(message)
+		try {
+			const tag = on ? await setTag(message.databaseId, DONE_LABEL) : await removeTag(message.databaseId, DONE_LABEL)
+			setMessages((ms) => (ms ?? []).map((m) => {
+				if (m.databaseId !== message.databaseId) return m
+				const tags = { ...(m.tags ?? {}) }
+				if (on) tags[DONE_LABEL] = tag
+				else delete tags[DONE_LABEL]
+				return { ...m, tags }
+			}))
+		} catch (e) { toast.error(errorText(e)) }
+	}
 	const move = async (message: Message, destination: number) => {
 		try {
 			await moveMessage(message.databaseId, destination)
@@ -410,13 +428,13 @@ function Mail() {
 						</EmptyState>
 						: view === 'starred' ? <EmptyState icon="star" title="No favorites yet"><p>Star a message and it shows up here, whichever folder it is in.</p></EmptyState>
 						: <EmptyState icon="mail" title={filter ? 'No messages match your search' : 'This folder is empty'} />)
-					: <><ul className="ml-messages">{messages.map((m) => <MessageRow key={m.databaseId} message={m} triage={triage[m.databaseId]} outgoing={mailbox?.specialRole === 'sent' || mailbox?.specialRole === 'drafts'} selected={messageId === m.databaseId} onOpen={() => navigate(`${boxPath}/thread/${m.databaseId}`)} onFlag={() => void patchMessage(m, { flagged: !m.flags.flagged })} onArchive={mailbox?.specialRole === 'sent' || mailbox?.specialRole === 'drafts' ? undefined : (() => { const t = archiveTarget(boxes, m.mailboxId); return t ? () => void move(m, t.databaseId) : undefined })()} />)}</ul>
+					: <><ul className="ml-messages">{messages.map((m) => <MessageRow key={m.databaseId} message={m} triage={triage[m.databaseId]} outgoing={mailbox?.specialRole === 'sent' || mailbox?.specialRole === 'drafts'} selected={messageId === m.databaseId} onOpen={() => navigate(`${boxPath}/thread/${m.databaseId}`)} onFlag={() => void patchMessage(m, { flagged: !m.flags.flagged })} onDone={() => void toggleDone(m)} onArchive={mailbox?.specialRole === 'sent' || mailbox?.specialRole === 'drafts' ? undefined : (() => { const t = archiveTarget(boxes, m.mailboxId); return t ? () => void move(m, t.databaseId) : undefined })()} />)}</ul>
 						{!reachedEnd && <LoadMore busy={loadingMore} onVisible={() => void more()} />}</>}
 			</section>
 			<section className="ml-reader" aria-label="Message">
 				{messageId ? <Reader id={messageId} message={selected} triage={triage[messageId]} onTriage={(t) => setTriage((m) => ({ ...m, [messageId]: t }))} boxes={accountBoxes} moveTarget={moveTarget} setMoveTarget={setMoveTarget}
 					onClose={() => navigate(boxPath)} onFlags={(flags) => { if (selected) void patchMessage(selected, flags) }} onMove={(id) => { if (selected) void move(selected, id) }} onDelete={() => { if (selected) void remove(selected) }}
-					onReply={reply} onSuggest={suggest} suggesting={suggesting} onMailto={(m) => startCompose({ to: m.to, subject: m.subject, body: m.body })} onOpenOther={(id) => navigate(`${boxPath}/thread/${id}`)} onSnooze={(at) => { if (selected) void snooze(selected, at) }} onTags={(tags) => { if (selected) setMessages((ms) => (ms ?? []).map((m) => m.databaseId === selected.databaseId ? { ...m, tags } : m)) }} onForward={forward} onEdit={(body) => startCompose({ to: addressText(body.to), cc: addressText(body.cc), bcc: addressText(body.bcc), subject: body.subject, body: bodyText(body), draftId: body.databaseId, inReplyToMessageId: body.messageId })} />
+					onReply={reply} onSuggest={suggest} suggesting={suggesting} onMailto={(m) => startCompose({ to: m.to, subject: m.subject, body: m.body })} onOpenOther={(id) => navigate(`${boxPath}/thread/${id}`)} onSnooze={(at) => { if (selected) void snooze(selected, at) }} onTags={(tags) => { if (selected) setMessages((ms) => (ms ?? []).map((m) => m.databaseId === selected.databaseId ? { ...m, tags } : m)) }} onDone={() => { if (selected) void toggleDone(selected) }} onForward={forward} onEdit={(body) => startCompose({ to: addressText(body.to), cc: addressText(body.cc), bcc: addressText(body.bcc), subject: body.subject, body: bodyText(body), draftId: body.databaseId, inReplyToMessageId: body.messageId })} />
 					: <EmptyState icon="mail" title="Choose a message to read" />}
 			</section>
 		</div>
@@ -572,7 +590,7 @@ function WrongDialog({ open, t, dbId, onClose, onDone }: { open: boolean, t: Tri
 	)
 }
 
-function MessageRow({ message, triage, selected, outgoing, onOpen, onFlag, onArchive }: { message: Message, triage?: Triage | null, selected: boolean, outgoing?: boolean, onOpen: () => void, onFlag: () => void, onArchive?: () => void }) {
+function MessageRow({ message, triage, selected, outgoing, onOpen, onFlag, onDone, onArchive }: { message: Message, triage?: Triage | null, selected: boolean, outgoing?: boolean, onOpen: () => void, onFlag: () => void, onDone?: () => void, onArchive?: () => void }) {
 	// In Sent and Drafts the interesting party is the recipient, not ourselves.
 	const who = outgoing ? (message.to.length ? `To ${message.to.map((a) => displayAddress(a)).join(', ')}` : 'No recipients') : displayAddress(message.from[0])
 	const avatar = outgoing ? displayAddress(message.to[0]) : displayAddress(message.from[0])
@@ -583,12 +601,13 @@ function MessageRow({ message, triage, selected, outgoing, onOpen, onFlag, onArc
 		</button>
 		<div className="ml-message__actions">
 			<IconButton className={`ml-star ${message.flags.flagged ? 'ml-star--on' : ''}`} icon={message.flags.flagged ? 'star' : 'starBorder'} label={message.flags.flagged ? 'Unstar message' : 'Star message'} onClick={onFlag} />
+			{onDone && <IconButton className={`ml-done ${isDone(message) ? 'ml-done--on' : ''}`} icon={isDone(message) ? 'circle-check' : 'check'} label={isDone(message) ? 'Not done after all' : 'Mark as done'} onClick={onDone} />}
 			{onArchive && <IconButton className="ml-archive" icon="archive" label="Archive message" onClick={onArchive} />}
 		</div>
 	</li>
 }
 
-function Reader({ id, message, triage, onTriage, boxes, moveTarget, setMoveTarget, onClose, onFlags, onMove, onDelete, onReply, onSuggest, suggesting, onMailto, onOpenOther, onSnooze, onTags, onForward, onEdit }: {
+function Reader({ id, message, triage, onTriage, boxes, moveTarget, setMoveTarget, onClose, onFlags, onMove, onDelete, onReply, onSuggest, suggesting, onMailto, onOpenOther, onSnooze, onTags, onDone, onForward, onEdit }: {
 	id: number, message: Message | null, triage?: Triage | null, onTriage: (t: Triage | null) => void, boxes: Mailbox[], moveTarget: string, setMoveTarget: (v: string) => void,
 	onClose: () => void, onFlags: (f: { seen?: boolean, flagged?: boolean }) => void, onMove: (id: number) => void, onDelete: () => void,
 	onReply: (b: MessageBody, all?: boolean) => void, onForward: (b: MessageBody) => void, onEdit: (b: MessageBody) => void,
@@ -597,6 +616,7 @@ function Reader({ id, message, triage, onTriage, boxes, moveTarget, setMoveTarge
 	onOpenOther?: (id: number) => void,
 	onSnooze?: (at: number) => void,
 	onTags?: (tags: NonNullable<Message['tags']>) => void,
+	onDone?: () => void,
 }) {
 	const [body, setBody] = useState<MessageBody | null>(null)
 	const [error, setError] = useState('')
@@ -640,6 +660,7 @@ function Reader({ id, message, triage, onTriage, boxes, moveTarget, setMoveTarge
 		<header className="ml-reader__tools"><IconButton icon="arrowBack" label="Back to messages" onClick={onClose} /><span className="ml-reader__spacer" />
 			{message && <><IconButton icon={message.flags.flagged ? 'star' : 'starBorder'} label={message.flags.flagged ? 'Unstar message' : 'Star message'} onClick={() => onFlags({ flagged: !message.flags.flagged })} />
 			<IconButton icon={message.flags.seen ? 'mail' : 'check'} label={message.flags.seen ? 'Mark as unread' : 'Mark as read'} onClick={() => onFlags({ seen: !message.flags.seen })} /></>}
+			{onDone && message && <IconButton className={`ml-done ${isDone(message) ? 'ml-done--on' : ''}`} icon="circle-check" label={isDone(message) ? 'Not done after all' : 'Mark as done'} onClick={onDone} />}
 			{archiveBox && archiveBox.databaseId !== message?.mailboxId && <IconButton icon="archive" label="Archive message" onClick={() => onMove(archiveBox.databaseId)} />}
 			<Select className="ml-move" label="Move to" value={moveTarget} onChange={(e) => { setMoveTarget(e.target.value); if (e.target.value) onMove(Number(e.target.value)) }}><option value="">Move to…</option>{boxes.filter((b) => b.databaseId !== body?.mailboxId).map((b) => <option key={b.databaseId} value={b.databaseId}>{folderLabel(b)}</option>)}</Select>
 			<IconButton icon="delete" label="Delete message" onClick={onDelete} />

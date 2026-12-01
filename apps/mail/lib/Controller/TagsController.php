@@ -39,7 +39,11 @@ class TagsController extends Controller {
 	#[NoAdminRequired]
 	#[TrapError]
 	public function index(): JSONResponse {
-		return new JSONResponse(($this->tags ?? \OCP\Server::get(TagMapper::class))->getAllTagsForUser($this->userId));
+		$tags = $this->tags ?? \OCP\Server::get(TagMapper::class);
+		// Atrium (V4-41): the ✅ tag exists for everyone, including the instances
+		// whose accounts were added before it did.
+		$tags->ensureDoneTag($this->userId);
+		return new JSONResponse($tags->getAllTagsForUser($this->userId));
 	}
 
 	/**

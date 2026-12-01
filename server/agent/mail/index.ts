@@ -36,6 +36,7 @@ export function mailTools(bridge: MailBridge | null): Tool[] {
 				text: str('Full text over subject, snippet and stored bodies'),
 				category: { anyOf: [str(undefined, { enum: CATEGORIES }), arr(str(undefined, { enum: CATEGORIES }))] },
 				tag: { anyOf: [str(undefined, { enum: [...WAVIUM_TAGS] }), arr(str(undefined, { enum: [...WAVIUM_TAGS] }))], description: 'Mail carrying every tag given' },
+				done: boolean('true: only mail marked ✅ (dealt with). false: only mail that is not -- what is left to do'),
 				curated: boolean('Only mail the owner\'s Curated setting shows (true, including mail not classified yet) or hides (false)'),
 				urgency_min: str(undefined, { enum: URGENCIES }),
 				needs_reply: boolean(),

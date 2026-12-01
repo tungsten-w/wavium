@@ -3,6 +3,26 @@
 Wavium (formerly Atrium) is a hard fork of Nextcloud 34.0.5. Versions are
 tagged in git (`v1`, `v2`, ...).
 
+## v4.5
+
+- **A ✅ tag, for mail you have dealt with.** Sorting mail tells you what each
+  message *is* -- important, a sale, school, spam -- and nothing about whether
+  you are done with it. Press the tick on a message, in the list or while
+  reading it, and it carries a ✅: the one thing the classifier can never guess,
+  because it is something you did. It is one of Mail's own tags, stored as an
+  IMAP keyword, so the same tick shows on your phone and in any other mail
+  client, and it exists on every account without you creating it.
+- **Your agents can tick mail off too**, and ask for what is left: the agent
+  tool that sets the five words takes `done` as well, and mail can be listed by
+  what still needs doing. Marking a mail done is allowed even on a mail you
+  filed by hand yourself -- being dealt with is not a claim about what the mail
+  is, so it does not overrule your answer.
+- **You can watch an agent work.** Talking to `claude-mail` used to show its
+  final text and nothing before it, so a run that takes a minute looked like
+  nothing was happening. The panel now shows the run as it goes: the text as it
+  arrives, every tool the agent reaches for, the result it got back, and how
+  long the whole thing took.
+
 ## v4.4
 
 - **You can talk to your own agents, from Wavium.** An agent like

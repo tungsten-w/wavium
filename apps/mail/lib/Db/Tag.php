@@ -37,6 +37,18 @@ class Tag extends Entity implements JsonSerializable {
 	public const LABEL_PERSONAL = '$label3';
 	public const LABEL_TODO = '$label4';
 	public const LABEL_LATER = '$label5';
+	/**
+	 * Wavium (V4-41): "dealt with, nothing left to do".
+	 *
+	 * The keyword is ASCII on purpose. ImapFlag::create() encodes a display name
+	 * to UTF7-IMAP and then lowercases it, which mangles the base64 of anything
+	 * non-ASCII -- so a tag a person typed as "✅" would reach the mail server as
+	 * a broken keyword. The name is the tick; the keyword is $done, which is what
+	 * "Done" would have produced anyway.
+	 */
+	public const LABEL_DONE = '$done';
+	/** What the ✅ tag is called wherever tags are shown. */
+	public const NAME_DONE = '✅';
 
 	public function __construct() {
 		$this->addType('isDefaultTag', 'boolean');

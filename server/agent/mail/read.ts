@@ -6,7 +6,7 @@
 import { bool, type Db, num } from '../db'
 import { AgentError, iso, parseIso, round2 } from '../util'
 import { messageKey, parseMessageKey, parseThreadKey, syncKeys, threadKey } from './keys'
-import { SURE, tagsOf, WAVIUM_TAGS } from './tags'
+import { DONE, DONE_LABEL, SURE, tagsOf, WAVIUM_TAGS } from './tags'
 
 export const CATEGORIES = ['personal', 'work', 'etudes', 'admin', 'orders', 'security', 'social', 'newsletter', 'ads', 'spam', 'other']
 export const URGENCIES = ['never', 'whenever', 'this_week', 'today', 'now']
@@ -87,12 +87,42 @@ const rolePref = (r: Role) => ROLE_ORDER.indexOf(r)
 const folderView = (f: Folder | undefined) => (f ? { id: f.id, role: f.role, name: f.name } : null)
 const addr = (r: { label?: unknown, email?: unknown }) => ({ name: String(r.label ?? '') === String(r.email ?? '') ? '' : String(r.label ?? ''), address: String(r.email ?? '') })
 
-/** The five words of V4-24, read off the classification columns (tags.ts). */
-export function tagsOfRow(r: Record<string, unknown>): string[] {
-	return tagsOf({
+/**
+ * The tags of one row: the five words of V4-24, read off the classification
+ * columns (tags.ts), plus ✅ `done` when the mail carries the keyword -- that
+ * one is not in the row, because it lives in Mail's own tag tables (doneSet).
+ */
+export function tagsOfRow(r: Record<string, unknown>, done = false): string[] {
+	const tags: string[] = tagsOf({
 		category: r.t_category, category_confidence: r.t_category_confidence, urgency: r.t_urgency,
 		needs_reply: r.t_needs_reply, needs_action: r.t_needs_action, has_deadline: r.t_has_deadline, suspicious: r.t_suspicious,
 	})
+	if (done) tags.push(DONE)
+	return tags
+}
+
+/**
+ * Which of these mails carry the ✅ keyword (V4-41), by Message-ID.
+ *
+ * Mail's own tags are a store of their own -- `oc_mail_tags` for the tag,
+ * `oc_mail_message_tags` for the mail, joined on the Message-ID rather than the
+ * row id -- so this is a second query, the way recipientsFor() is, and not a
+ * column of selectCols(). The tag row belongs to the grantor: another user's ✅
+ * on the same Message-ID is not this owner's answer.
+ */
+export async function doneSet(db: Db, grantor: string, rows: Array<Record<string, unknown>>): Promise<Set<string>> {
+	const ids = [...new Set(rows.map((r) => String(r.message_id ?? '')).filter(Boolean))]
+	if (!ids.length) return new Set()
+	const rest = ids.map((_, i) => `$${i + 3}`).join(', ')
+	const found = await db.q<Row>(`SELECT mt.imap_message_id AS mid FROM ${db.t('mail_message_tags')} mt
+		JOIN ${db.t('mail_tags')} tg ON tg.id = mt.tag_id
+		WHERE tg.user_id = $1 AND tg.imap_label = $2 AND mt.imap_message_id IN (${rest})`, [grantor, DONE_LABEL, ...ids])
+	return new Set(found.map((r) => String(r.mid)))
+}
+
+/** Whether one mail carries the ✅ keyword. */
+export async function isDone(db: Db, grantor: string, row: Record<string, unknown>): Promise<boolean> {
+	return (await doneSet(db, grantor, [row])).has(String(row.message_id ?? ''))
 }
 
 export function compactClassification(t: Record<string, unknown>) {
@@ -158,7 +188,7 @@ export async function recipientsFor(db: Db, ids: number[]): Promise<Map<number, 
 	return out
 }
 
-export function listRow(r: Row, scope: MailScope, rcpt: Awaited<ReturnType<typeof recipientsFor>>) {
+export function listRow(r: Row, scope: MailScope, rcpt: Awaited<ReturnType<typeof recipientsFor>>, done: Set<string> = new Set()) {
 	const account = num(r.account_id)
 	const hash = String(r.msg_hash)
 	const p = rcpt.get(num(r.id))
@@ -174,7 +204,7 @@ export function listRow(r: Row, scope: MailScope, rcpt: Awaited<ReturnType<typeo
 		snippet: String(r.preview_text ?? '').slice(0, 300),
 		flags: { seen: bool(r.flag_seen), starred: bool(r.flag_flagged), answered: bool(r.flag_answered), forwarded: bool(r.flag_forwarded), important: bool(r.flag_important) },
 		has_attachments: hasAtt(r),
-		tags: tagsOfRow(r),
+		tags: tagsOfRow(r, done.has(String(r.message_id ?? ''))),
 		classification: compactClassification(r),
 	}
 }
@@ -212,6 +242,7 @@ export interface ListInput {
 	starred?: boolean
 	has_attachments?: boolean
 	tag?: string | string[]
+	done?: boolean
 	limit?: number
 	cursor?: string
 }
@@ -244,6 +275,12 @@ export function resolveFolders(scope: MailScope, input: ListInput): Folder[] {
 	const role = String(input.folder)
 	if (!['inbox', 'archive', 'sent', 'drafts', 'trash', 'junk', 'other', 'all'].includes(role)) throw new AgentError('invalid_input', `Unknown folder role ${role}`)
 	return role === 'all' ? folders : folders.filter((f) => f.role === role)
+}
+
+/** "This mail carries the owner's ✅ keyword", as a condition on the list query. */
+function doneSql(db: Db, p: (v: unknown) => string, grantor: string): string {
+	return `EXISTS (SELECT 1 FROM ${db.t('mail_message_tags')} mt JOIN ${db.t('mail_tags')} tg ON tg.id = mt.tag_id
+		WHERE mt.imap_message_id = m.message_id AND tg.user_id = ${p(grantor)} AND tg.imap_label = ${p(DONE_LABEL)})`
 }
 
 export async function listMessages(db: Db, grantor: string, input: ListInput) {
@@ -295,10 +332,15 @@ export async function listMessages(db: Db, grantor: string, input: ListInput) {
 			etudes: () => sure('etudes'),
 			important: () => `(t.needs_reply >= ${SURE} OR t.needs_action >= ${SURE} OR t.has_deadline >= ${SURE})`,
 			urgent: () => `t.urgency IN (${p('today')}, ${p('now')})`,
+			// ✅ is not in those columns: it is a keyword of Mail's own (doneSet).
+			[DONE]: () => doneSql(db, p, grantor),
 		}
 		// Several tags: every one of them, like asking for a mail that is both.
 		where.push(tags.length ? tags.map((t) => sql[t]()).join(' AND ') : '1 = 0')
 	}
+	// `tag: done` can only ask for mail that is dealt with; the question an agent
+	// actually has is the other one -- what is left to do.
+	if (input.done !== undefined) where.push(input.done ? doneSql(db, p, grantor) : `NOT ${doneSql(db, p, grantor)}`)
 	if (input.urgency_min !== undefined) {
 		const i = URGENCIES.indexOf(input.urgency_min)
 		if (i < 0) throw new AgentError('invalid_input', `urgency_min must be one of ${URGENCIES.join(', ')}`)
@@ -329,9 +371,10 @@ export async function listMessages(db: Db, grantor: string, input: ListInput) {
 	}
 	const unique = dedupe(taken, scope)
 	const rcpt = await recipientsFor(db, unique.map((r) => num(r.id)))
+	const done = await doneSet(db, grantor, unique)
 	const more = rows.length > taken.length || rows.length === fetch
 	return {
-		messages: unique.map((r) => listRow(r, scope, rcpt)),
+		messages: unique.map((r) => listRow(r, scope, rcpt, done)),
 		next_cursor: more && last ? encodeCursor(num(last.sent_at), num(last.id)) : null,
 	}
 }
@@ -426,7 +469,7 @@ export async function getMessage(db: Db, grantor: string, input: { message_key: 
 		flags: { seen: bool(r.flag_seen), starred: bool(r.flag_flagged), answered: bool(r.flag_answered), forwarded: bool(r.flag_forwarded), important: bool(r.flag_important), junk: bool(r.flag_junk) },
 		has_attachments: hasAtt(r),
 		attachments: attachmentsFromMeta(meta),
-		tags: tagsOfRow(r),
+		tags: tagsOfRow(r, await isDone(db, grantor, r)),
 		classification: fullClassification(r),
 		only_in_atrium: r.server_gone_at !== null && r.server_gone_at !== undefined,
 		body_source: stored?.body !== null && stored?.body !== undefined ? 'stored' : 'preview',
@@ -445,12 +488,13 @@ export async function getThread(db: Db, grantor: string, input: { thread_key: st
 	const mine = dedupe(rows.filter((r) => scope.folderById.has(num(r.mailbox_id))), scope)
 	if (!mine.length) throw new AgentError('not_found', `No thread ${input.thread_key}`)
 	const rcpt = await recipientsFor(db, mine.map((r) => num(r.id)))
+	const done = await doneSet(db, grantor, mine)
 	const maxChars = Math.min(Math.max(input.max_chars ?? 2000, 1), 50_000)
 	const messages = []
 	for (const r of mine) {
 		const stored = await storedBody(db, accountId, String(r.msg_hash))
 		const text = stored?.body ?? String(r.preview_text ?? '')
-		messages.push({ ...listRow(r, scope, rcpt), cc: rcpt.get(num(r.id))?.cc ?? [], body_source: stored?.body ? 'stored' : 'preview', ...pageText(text, 0, maxChars) })
+		messages.push({ ...listRow(r, scope, rcpt, done), cc: rcpt.get(num(r.id))?.cc ?? [], body_source: stored?.body ? 'stored' : 'preview', ...pageText(text, 0, maxChars) })
 	}
 	return { thread_key: input.thread_key, messages }
 }

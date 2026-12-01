@@ -17,6 +17,9 @@ const MAIL_TABLES = [
 	`CREATE TABLE oc_appconfig (appid TEXT, configkey TEXT, configvalue TEXT)`,
 	`CREATE TABLE oc_mail_local_messages (id INTEGER PRIMARY KEY, type INTEGER, account_id INTEGER, subject TEXT, body_plain TEXT, editor_body TEXT, in_reply_to_message_id TEXT, updated_at INTEGER)`,
 	`CREATE TABLE oc_mail_attachments (id INTEGER PRIMARY KEY, local_message_id INTEGER, file_name TEXT, mime_type TEXT)`,
+	// Mail's own tags (V4-41): a tag per user, and a row per tagged Message-ID.
+	`CREATE TABLE oc_mail_tags (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, display_name TEXT, imap_label TEXT, color TEXT DEFAULT '#fff', is_default_tag INTEGER DEFAULT 0)`,
+	`CREATE TABLE oc_mail_message_tags (id INTEGER PRIMARY KEY AUTOINCREMENT, imap_message_id TEXT, tag_id INTEGER)`,
 ]
 
 /**
@@ -49,6 +52,20 @@ export function classify(db: Db, account: number, mid: string, category: string,
 	return db.q(`INSERT INTO oc_mail_triage (account_id, msg_hash, version, model, category, category_confidence, urgency, needs_reply, needs_action, has_deadline, suspicious, classified_at)
 		VALUES ($1, $2, 'mail-v2', $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 	[account, md5(mid), f.model ?? 'mock-small', category, f.confidence ?? 0.9, f.urgency ?? 'whenever', f.needs_reply ?? 0, f.needs_action ?? 0, f.has_deadline ?? 0, f.suspicious ?? 0, f.at ?? 0])
+}
+
+/**
+ * Put one of Mail's own tags on a mail, the way the PHP side does: the tag row
+ * belongs to a user, the mail is named by its Message-ID. Used for ✅ (V4-41).
+ */
+export async function keywordOn(db: Db, user: string, label: string, mid: string): Promise<void> {
+	const [row] = await db.q<{ id: number }>(`SELECT id FROM oc_mail_tags WHERE user_id = $1 AND imap_label = $2`, [user, label])
+	let id = row?.id
+	if (id === undefined) {
+		await db.q(`INSERT INTO oc_mail_tags (user_id, display_name, imap_label, color, is_default_tag) VALUES ($1, $2, $3, '#2e7d32', 1)`, [user, '✅', label])
+		id = (await db.q<{ id: number }>(`SELECT id FROM oc_mail_tags WHERE user_id = $1 AND imap_label = $2`, [user, label]))[0].id
+	}
+	await db.q(`INSERT INTO oc_mail_message_tags (imap_message_id, tag_id) VALUES ($1, $2)`, [mid, id])
 }
 
 export function queue(db: Db, account: number, mid: string, f: { priority?: number, sentAt?: number, status?: string, enqueuedAt: number }) {
