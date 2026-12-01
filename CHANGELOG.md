@@ -3,6 +3,24 @@
 Wavium (formerly Atrium) is a hard fork of Nextcloud 34.0.5. Versions are
 tagged in git (`v1`, `v2`, ...).
 
+## v4.6
+
+- **The box you write in looks like one.** The assistant panel's message box
+  was a form field pretending to be a composer: a grey slab with a floating
+  "Message" label, a resize handle in the corner, and the same height whether
+  you had written one word or ten lines. It is now a rounded box one line tall
+  that grows with what you write, with the hint written in it instead of a
+  label hanging over your text. Same for talking to your own agents.
+- **Fixed: a saved password made the field unreadable.** Where the browser
+  filled a login in for you it painted its own background and text colour over
+  the field -- square corners over a rounded box, dark text on near-white,
+  whatever the theme. Those fields now keep the colours of the page.
+- **A text box is the height it says it is**: a field asking for two lines was
+  being stretched to five by a minimum height that applied to all of them.
+- Smaller things in every text field: the cursor takes the accent colour, hint
+  text keeps a readable contrast (Firefox dimmed it), and multi-line text has
+  room to breathe.
+
 ## v4.5
 
 - **A ✅ tag, for mail you have dealt with.** Sorting mail tells you what each

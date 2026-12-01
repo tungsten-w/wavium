@@ -98,12 +98,27 @@ export function TextField({ label, hint, error, icon, className, value, defaultV
 		</div>
 	)
 }
-export function TextArea({ label, hint, error, className, value, ...rest }: FieldShell & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+/**
+ * A multi-line field. `variant="chat"` is the composer shape: the label is kept
+ * for screen readers but hidden (pass a placeholder to say it on screen), and
+ * the box is one line tall and grows with what you write, up to the max-height
+ * ui.css gives it, instead of standing at its `rows` height whatever you type.
+ */
+export function TextArea({ label, hint, error, className, value, variant, rows, ...rest }: FieldShell & { variant?: 'chat' } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
 	const id = useId()
+	const box = useRef<HTMLTextAreaElement>(null)
+	const chat = variant === 'chat'
+	useEffect(() => {
+		const el = box.current
+		if (!el || !chat) return
+		el.style.height = 'auto'
+		// scrollHeight is 0 where there is no layout (tests): leave it to the CSS.
+		if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`
+	}, [chat, value])
 	return (
-		<div className={cx('at-field', error && 'at-field--error', className)}>
+		<div className={cx('at-field', chat && 'at-field--chat', error && 'at-field--error', className)}>
 			<div className={cx('at-field__box', String(value ?? rest.defaultValue ?? '') !== '' && 'has-value')}>
-				<textarea id={id} value={value} {...rest} />
+				<textarea ref={box} id={id} rows={rows ?? (chat ? 1 : undefined)} value={value} {...rest} />
 				<label htmlFor={id}>{label}</label>
 			</div>
 			{(error || hint) && <div className="at-field__hint">{error || hint}</div>}

@@ -170,7 +170,7 @@ export function AgentChat({ agent }: { agent: TalkableAgent }) {
 				<div ref={end} />
 			</div>
 			<form className="assistant__form" onSubmit={(e) => { e.preventDefault(); void send() }}>
-				<TextArea label={`Message to ${agent.name}`} value={draft} rows={2} onChange={(e) => setDraft(e.target.value)}
+				<TextArea variant="chat" label={`Message to ${agent.name}`} placeholder={`Message to ${agent.name}…`} value={draft} onChange={(e) => setDraft(e.target.value)}
 					onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() } }} />
 				<Button type="submit" icon="send" busy={busy} disabled={busy || !draft.trim()}>Send</Button>
 			</form>

@@ -137,7 +137,7 @@ export function Assistant({ onClose, startWith }: { onClose: () => void, startWi
 				<div ref={end} />
 			</div>
 			<form className="assistant__form" onSubmit={(e) => { e.preventDefault(); void send() }}>
-				<TextArea label="Message" value={draft} rows={2} onChange={(e) => setDraft(e.target.value)}
+				<TextArea variant="chat" label="Message" placeholder="Write a message…" value={draft} onChange={(e) => setDraft(e.target.value)}
 					onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() } }} />
 				{busy ? <Button type="button" variant="tonal" onClick={() => abort.current?.abort()}>Stop</Button>
 					: <Button type="submit" icon="send" disabled={!draft.trim()}>Send</Button>}

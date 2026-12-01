@@ -23,6 +23,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
 	{
+		version: 'v4.6',
+		date: '2026-12-01',
+		headline: 'The box you write in looks like one.',
+		items: [
+			'The message box in the assistant panel, and when talking to your own agents, is a rounded box one line tall that grows with what you write -- not a form field with a label hanging over your text and a resize handle.',
+			'Fixed: where your browser filled in a saved password, it painted its own colours over the field. Those fields now look like the rest of the page.',
+			'A text box is the height it says it is: a two-line field is no longer stretched to five.',
+			'In every text field: the cursor takes your accent colour, and hint text is readable instead of half-faded.',
+		],
+	},
+	{
 		version: 'v4.5',
 		date: '2026-12-01',
 		headline: 'A ✅ for the mail you have dealt with.',

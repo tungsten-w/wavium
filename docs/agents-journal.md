@@ -502,3 +502,29 @@ Also worth writing down: the break-it-and-watch-it-fail habit paid for itself
 immediately. The first version of the ✅ test passed with the code broken —
 nothing asserted that a *listed* row carries the tag, only that the write
 returned it. The missing assertion was the test.
+
+## V4-43: the guess that was wrong — 2026-12-01
+
+"L'entrée est moche" is four words of evidence, and the temptation was to
+answer it with the first thing that explains it. Form controls do not inherit
+`font-family`: a `<textarea>` falls back to monospace in most browsers, which
+makes a text box look exactly that kind of wrong. It was a good theory, it is
+the right answer in most codebases, and it was already fixed here — line 128 of
+`ui.css`, since the first commit of the design system.
+
+Reading the rules instead found three defects that no single guess would have
+covered: a `min-height` on every textarea that made `rows` decorative (the
+assistant's two-line composer stood at 108px), nothing styling
+`:-webkit-autofill` so a saved password arrived with the browser's own colours
+painted over the login field, and a chat composer built out of a Material
+filled field — floating label, underline, resize handle — when what it needed
+was a box that is one line tall until the text makes it taller.
+
+The lesson is not "don't guess", it is "grep before you fix". A styling
+complaint is cheap to investigate and expensive to answer from memory, because
+the plausible cause and the actual cause look the same from the outside.
+
+One thing worth copying: the fixes live in CSS, where there is nothing in the
+DOM to assert — so the test reads `ui.css` as text and asserts the rules we
+decided on, the same trick `whatsnew.test.ts` uses on `CHANGELOG.md`. Putting
+the old `min-height` back fails it.
