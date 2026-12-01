@@ -528,3 +528,13 @@ One thing worth copying: the fixes live in CSS, where there is nothing in the
 DOM to assert — so the test reads `ui.css` as text and asserts the rules we
 decided on, the same trick `whatsnew.test.ts` uses on `CHANGELOG.md`. Putting
 the old `min-height` back fails it.
+
+## V4-44 — "make all of it faster" (2026-12-01)
+
+A request this wide invites a rewrite. Measuring first turned a vague brief into
+one change: on the Pi every layer of our own (Bun, the agent SQL, the pollers,
+the bundles) was already cheap, and what a person waits for is PHP at ~250 ms a
+call. So the question became "how many of those does a page load wait for in a
+row?" -- three, of which one was only there because the code asked who you are
+before asking anything else. Now two. The rest went into the report as
+measured and left alone, with the reason.

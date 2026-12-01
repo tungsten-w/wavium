@@ -120,6 +120,13 @@ export interface Session {
 }
 
 export async function loadSession(): Promise<Session | null> {
+	// All at once: waiting for cloud/user first cost one more PHP round trip (~250 ms on a Pi) per page load.
+	const rest = Promise.all([
+		ocs<{ capabilities: Capabilities }>('cloud/capabilities').then((c) => c.capabilities).catch(() => ({} as Capabilities)),
+		ocs<NavEntry[]>('core/navigation/apps?absolute=false').catch(() => []),
+		ocs<NavEntry[]>('core/navigation/settings?absolute=false').catch(() => []),
+		ocs<{ enabledApps: string[], agents: AgentInfo[], settings: Session['settingsSections'], user: { isAdmin: boolean, isAgent: boolean } }>('core/atrium/session').catch(() => null),
+	])
 	let u: Record<string, unknown>
 	try {
 		u = await ocs('cloud/user')
@@ -127,12 +134,7 @@ export async function loadSession(): Promise<Session | null> {
 		if (e instanceof HttpError && (e.status === 401 || e.status === 403)) return null
 		throw e
 	}
-	const [caps, apps, settings, atrium] = await Promise.all([
-		ocs<{ capabilities: Capabilities }>('cloud/capabilities').then((c) => c.capabilities).catch(() => ({} as Capabilities)),
-		ocs<NavEntry[]>('core/navigation/apps?absolute=false').catch(() => []),
-		ocs<NavEntry[]>('core/navigation/settings?absolute=false').catch(() => []),
-		ocs<{ enabledApps: string[], agents: AgentInfo[], settings: Session['settingsSections'], user: { isAdmin: boolean, isAgent: boolean } }>('core/atrium/session').catch(() => null),
-	])
+	const [caps, apps, settings, atrium] = await rest
 	const groups = (u.groups as string[]) ?? []
 	return {
 		user: {
