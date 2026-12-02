@@ -23,6 +23,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
 	{
+		version: 'v4.7',
+		date: '2026-12-02',
+		headline: 'Every page opens faster.',
+		items: [
+			'Opening Wavium or one of its apps no longer waits to know who you are before loading the rest: everything is asked at once, about a quarter of a second less on each page load.',
+		],
+	},
+	{
 		version: 'v4.6',
 		date: '2026-12-01',
 		headline: 'The box you write in looks like one.',

@@ -3,6 +3,14 @@
 Wavium (formerly Atrium) is a hard fork of Nextcloud 34.0.5. Versions are
 tagged in git (`v1`, `v2`, ...).
 
+## v4.7
+
+- **Every page opens faster.** Opening Wavium, or any app in it, asked the
+  server who you are and waited for the answer before asking for anything
+  else (your apps, your settings, your agents). Those questions now go out
+  together: one wait less, about a quarter of a second on a Raspberry Pi,
+  every time a page loads.
+
 ## v4.6
 
 - **The box you write in looks like one.** The assistant panel's message box
