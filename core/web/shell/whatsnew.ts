@@ -23,6 +23,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
 	{
+		version: 'v4.8',
+		date: '2026-12-07',
+		headline: 'Coming back to Mail is instant.',
+		items: [
+			'Switching to another app and back no longer reloads Mail from nothing: the list you left shows at once and refreshes behind the scenes, and so does a folder you already opened. Kept in memory only -- a reload or logging out forgets it.',
+		],
+	},
+	{
 		version: 'v4.7',
 		date: '2026-12-02',
 		headline: 'Every page opens faster.',

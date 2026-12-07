@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import { fakeServer, type FakeServer } from '../../../core/web/testing/fakeServer'
 import { cleanup, click, getButton, getByText, getField, queryByText, render, renderApp, type, waitFor } from '../../../core/web/testing/render'
 import { Snackbars } from '@atrium/ui'
-import MailApp from './index'
+import MailApp, { kept } from './index'
 import type { Account, Mailbox, Message, MessageBody } from './api'
 
 const account: Account = {
@@ -40,6 +40,8 @@ let server: FakeServer
 beforeEach(() => {
 	// Mail remembers the last filter per device (V4-23): each test starts fresh.
 	localStorage.clear()
+	// What Mail keeps across app switches (V4-45) is module state: each test starts without it.
+	Object.assign(kept, { accounts: null, boxes: [], pages: new Map(), triage: {}, curatedLoaded: false })
 	server = fakeServer()
 		.on('GET', '/apps/mail/api/accounts', () => [account])
 		.on('GET', '/apps/mail/api/mailboxes', () => ({ id: 1, email: account.emailAddress, mailboxes: boxes, delimiter: '/' }))
@@ -387,4 +389,26 @@ test('the merged Inbox syncs its folders once when it opens', async () => {
 	const { container } = await renderApp('mail', MailApp.Component!, '/view/inbox')
 	await waitFor(() => getByText(container, 'Dinner on Friday?'))
 	await waitFor(() => server.calls('POST', '/apps/mail/api/mailboxes/1/sync').length >= 1 || null, 3000)
+})
+
+test('coming back to Mail shows the last list at once, then refreshes it (V4-45)', async () => {
+	const first = await renderApp('mail', MailApp.Component!, '/view/inbox')
+	await waitFor(() => getByText(first.container, 'Dinner on Friday?'))
+	first.unmount()
+	// The shell remounts Mail on an app switch; this time the server takes its time.
+	const answers: (() => void)[] = []
+	const slow = <T,>(value: T) => new Promise<T>((resolve) => { answers.push(() => resolve(value)) })
+	server
+		.on('GET', '/apps/mail/api/accounts', () => slow([account]))
+		.on('GET', '/apps/mail/api/mailboxes', () => slow({ id: 1, email: account.emailAddress, mailboxes: boxes, delimiter: '/' }))
+		.on('GET', '/apps/mail/api/triage/list', () => slow([msg(13, 'Brand new', 'carol@atrium.test', 'Hello'), ...inbox]))
+	const listsBefore = server.calls('GET', '/apps/mail/api/triage/list').length
+	const again = await renderApp('mail', MailApp.Component!, '/view/inbox')
+	// Painted from memory, with no answer from the server yet.
+	expect(getByText(again.container, 'Dinner on Friday?')).toBeTruthy()
+	expect(queryByText(again.container, 'Brand new')).toBeNull()
+	// And still asked again: the fresh page replaces the kept one.
+	await waitFor(() => server.calls('GET', '/apps/mail/api/triage/list').length > listsBefore || null)
+	for (const answer of answers.splice(0)) answer()
+	await waitFor(() => getByText(again.container, 'Brand new'))
 })

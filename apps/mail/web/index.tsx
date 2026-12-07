@@ -31,13 +31,29 @@ function bodyText(body: MessageBody) {
 const viewTitles: Record<ViewKind, string> = { inbox: 'Inbox', archive: 'Archive', starred: 'Favorites', drafts: 'Drafts' }
 const quote = (text: string) => text.split('\n').map((line) => `> ${line}`).join('\n')
 
+/**
+ * What Mail last showed, kept in memory across the remount the shell does on
+ * every app switch: coming back to Mail paints at once instead of waiting for
+ * accounts -> folders -> messages again (three PHP round trips), then refreshes.
+ * Memory only: a reload or a log out (a full page load) drops it.
+ */
+export const kept = {
+	accounts: null as Account[] | null,
+	boxes: [] as Mailbox[],
+	/** First page of each list, by `listKey|label`; searches are not kept. */
+	pages: new Map<string, Message[]>(),
+	triage: {} as Record<number, Triage | null>,
+	curatedLoaded: false,
+}
+
 function Mail() {
 	const { basePath, setTitle } = useApp()
 	const path = useAppPath()
 	const { hash } = useLocation()
 	const seg = path.split('/').filter(Boolean).map(decodeURIComponent)
-	const [accounts, setAccounts] = useState<Account[] | null>(null)
-	const [boxes, setBoxes] = useState<Mailbox[]>([])
+	const [accounts, setAccounts] = useState<Account[] | null>(kept.accounts)
+	const [boxes, setBoxes] = useState<Mailbox[]>(kept.boxes)
+	useEffect(() => { kept.accounts = accounts; kept.boxes = boxes }, [accounts, boxes])
 	const [messages, setMessages] = useState<Message[] | null>(null)
 	const [outbox, setOutbox] = useState<LocalMessage[]>([])
 	const [query, setQuery] = useState('')
@@ -51,15 +67,23 @@ function Mail() {
 	const [moveTarget, setMoveTarget] = useState('')
 	// "Open draft" in the composer: the list of saved drafts to choose from.
 	const [draftPicker, setDraftPicker] = useState<Message[] | null>(null)
-	const [triage, setTriage] = useState<Record<number, Triage | null>>({})
+	const [triage, setTriage] = useState<Record<number, Triage | null>>(kept.triage)
+	useEffect(() => { kept.triage = triage }, [triage])
 
 	const [label, setLabel] = useState<LabelFilter>(readFilter)
 	useEffect(() => { writeFilter(label) }, [label])
 	// Set when the open filter matches nothing but the folder does hold mail.
 	const [filteredOut, setFilteredOut] = useState(false)
 	// The user's Curated list (Mail preference); bumped when it loads or changes.
-	const [curatedVer, setCuratedVer] = useState(0)
-	useEffect(() => { loadCuratedHides().catch(() => {}).finally(() => setCuratedVer((v) => v + 1)) }, [])
+	const [curatedVer, setCuratedVer] = useState(kept.curatedLoaded ? 1 : 0)
+	useEffect(() => {
+		const before = curatedHides.join(',')
+		loadCuratedHides().catch(() => {}).finally(() => {
+			// Already loaded once in this tab: only a changed list needs the page again.
+			if (!kept.curatedLoaded || curatedHides.join(',') !== before) setCuratedVer((v) => v + 1)
+			kept.curatedLoaded = true
+		})
+	}, [])
 	// Inbox and Archive: one list over every account's folder of that kind.
 	const view = seg[0] === 'view' && (seg[1] === 'inbox' || seg[1] === 'archive' || seg[1] === 'starred') ? seg[1] : null
 	const mailboxId = seg[0] === 'box' ? Number(seg[1]) : null
@@ -120,9 +144,11 @@ function Mail() {
 		if (!listIds.length) { setMessages(view && accounts ? [] : null); return }
 		if (openLabel.curated && curatedVer === 0) { setMessages(null); return }
 		let live = true
-		setMessages(null); setReachedEnd(false); setFilteredOut(false)
+		const key = filter ? null : `${listKey}|${JSON.stringify(openLabel)}`
+		setMessages((key && kept.pages.get(key)) || null); setReachedEnd(false); setFilteredOut(false)
 		fetchPage().then(async (ms) => {
 			if (!live) return
+			if (key) kept.pages.set(key, ms)
 			setMessages(ms)
 			// Nothing to show under a filter is not the same as an empty folder:
 			// ask for one unfiltered mail so the list can say which it is.

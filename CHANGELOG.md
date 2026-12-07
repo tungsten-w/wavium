@@ -3,6 +3,15 @@
 Wavium (formerly Atrium) is a hard fork of Nextcloud 34.0.5. Versions are
 tagged in git (`v1`, `v2`, ...).
 
+## v4.8
+
+- **Coming back to Mail is instant.** Every time you switched to another app
+  and back, Mail started from nothing: your accounts, then your folders, then
+  your messages, three waits one after the other. It now shows the list you
+  left right away and refreshes it behind the scenes -- the same when you go
+  back to a folder you already opened. Nothing is written to disk: a reload or
+  logging out forgets it.
+
 ## v4.7
 
 - **Every page opens faster.** Opening Wavium, or any app in it, asked the
