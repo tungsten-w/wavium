@@ -538,3 +538,15 @@ call. So the question became "how many of those does a page load wait for in a
 row?" -- three, of which one was only there because the code asked who you are
 before asking anything else. Now two. The rest went into the report as
 measured and left alone, with the reason.
+
+## AUDIT-WEAKNESSES — a read-only audit (2026-12-08)
+
+The worst finding was not where an audit usually looks. The agent layer,
+OAuth and the webhook guards held up well. The "never delete a mail" rule
+broke in the plain PHP code around them: removing a mail account, or deleting
+a folder that only holds mail Wavium kept, hands those rows to an upstream
+cleanup job that deletes orphans. That job never heard of `server_gone_at`.
+The sync path had already been taught to move kept mail first. The two paths
+a person triggers by hand had not. Lesson: once a rule is non-negotiable,
+grep every caller that deletes the parent row, not only the code that deletes
+the mail itself. Report: reports/AUDIT-WEAKNESSES.md (1 critical, 4 high).

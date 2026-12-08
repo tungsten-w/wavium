@@ -79,6 +79,8 @@ first. One branch per task: `night/<ID>`; one report: `reports/<ID>.md`.
 Order: V4-1 first (small, makes the demo better), then Messages (V4-2..V4-7,
 ADR 0010, waits for the owner's go), the rest in any order.
 
+- [~] (audit agent, 2026-12-08) AUDIT-WEAKNESSES Weak points of Wavium, ranked
+
 ### v3 leftovers
 
 - [✅] V4-1 Demo polish: upload limit shown before uploading (Files, Mail attachments; IDEAS 3); the AI answers in the UI language (digest said "Aujourd'hui" on an English UI); Dashboard "Important mail" widget not empty on the demo — night/v4
