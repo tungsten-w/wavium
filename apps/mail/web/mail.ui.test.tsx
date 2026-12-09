@@ -4,9 +4,9 @@
 // Mail UI against a fake server (P1-6): the list, opening a mail, writing and
 // sending a message, saving a draft. The fake answers like apps/mail's API.
 import '../../../core/web/testing/dom'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { fakeServer, type FakeServer } from '../../../core/web/testing/fakeServer'
-import { cleanup, click, getButton, getByText, getField, queryByText, render, renderApp, type, waitFor } from '../../../core/web/testing/render'
+import { cleanup, click, flush, getButton, getByText, getField, queryByText, render, renderApp, type, waitFor } from '../../../core/web/testing/render'
 import { Snackbars } from '@atrium/ui'
 import MailApp from './index'
 import type { Account, Mailbox, Message, MessageBody } from './api'
@@ -387,4 +387,75 @@ test('the merged Inbox syncs its folders once when it opens', async () => {
 	const { container } = await renderApp('mail', MailApp.Component!, '/view/inbox')
 	await waitFor(() => getByText(container, 'Dinner on Friday?'))
 	await waitFor(() => server.calls('POST', '/apps/mail/api/mailboxes/1/sync').length >= 1 || null, 3000)
+})
+
+// MAIL-THEME-CONTRAST: in dark theme HTML mail was light text on the frame's white canvas (~1.3:1).
+describe('the mail body is readable in both themes', () => {
+	// The shell's theme as core/web/ui/ui.css sets it: body = surface / on-surface, color-scheme on :root.
+	const shellCss = ":root{color-scheme:light} body{background:#f8f9fc;color:#191c20} :root[data-theme='dark']{color-scheme:dark} :root[data-theme='dark'] body{background:#111418;color:#e1e2e8}"
+	let sheet: HTMLStyleElement
+	beforeEach(() => { sheet = document.head.appendChild(document.createElement('style')); sheet.textContent = shellCss })
+	// Unmount first: a theme change on a mounted reader is an update outside act().
+	afterEach(() => { cleanup(); sheet.remove(); delete document.documentElement.dataset.theme })
+
+	const rgb = (c: string) => c.startsWith('#')
+		? (c.length === 4 ? [...c.slice(1)].map((h) => parseInt(h + h, 16)) : [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)))
+		: c.match(/\d+/g)!.slice(0, 3).map(Number)
+	const lum = (c: string) => {
+		const [r, g, b] = rgb(c).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 })
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b
+	}
+	const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+	/** Text, link and the background a reader really sees in the frame, from its srcdoc and the shell's styles. */
+	function seen(doc: string) {
+		const rules: Record<string, Record<string, string>> = {}
+		for (const [, sel, decls] of doc.match(/<style>(.*)<\/style>/)![1].matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+			for (const d of decls.split(';')) { const i = d.indexOf(':'); if (i > 0) (rules[sel.trim()] ??= {})[d.slice(0, i).trim()] = d.slice(i + 1).trim() }
+		}
+		const scheme = rules.html?.['color-scheme'] ?? 'normal'
+		const dark = scheme === 'dark'
+		const shellDark = getComputedStyle(document.documentElement).colorScheme === 'dark'
+		// No background of its own: the frame is see-through only when its color-scheme matches the page's,
+		// otherwise the browser paints an opaque canvas of the frame's scheme.
+		const bg = rules.html?.background ?? rules.body?.background
+			?? (dark === shellDark ? getComputedStyle(document.body).backgroundColor : (dark ? '#121212' : '#ffffff'))
+		const text = rules.body?.color ?? rules.html?.color ?? (dark ? '#ffffff' : '#000000')
+		const link = rules.a?.color === 'inherit' ? text : rules.a?.color ?? '#0000ee'
+		return { text, link, bg }
+	}
+	async function open(hasHtmlBody: boolean, theme: 'light' | 'dark') {
+		document.documentElement.dataset.theme = theme
+		server.on('GET', /^\/apps\/mail\/api\/messages\/(\d+)\/body$/, () => ({ ...body(inbox[0]), hasHtmlBody }))
+		const { container } = await renderApp('mail', MailApp.Component!, '/view/inbox/thread/11')
+		await waitFor(() => container.querySelector('iframe[srcdoc]'))
+		return container.querySelector('iframe')!
+	}
+	const readable = (frame: HTMLIFrameElement) => {
+		const s = seen(frame.getAttribute('srcdoc')!)
+		expect(ratio(s.text, s.bg), `text ${s.text} on ${s.bg}`).toBeGreaterThanOrEqual(4.5)
+		expect(ratio(s.link, s.bg), `link ${s.link} on ${s.bg}`).toBeGreaterThanOrEqual(4.5)
+		return s
+	}
+
+	for (const theme of ['light', 'dark'] as const) {
+		test(`HTML mail is a white sheet with dark text (${theme} theme)`, async () => {
+			const frame = await open(true, theme)
+			expect(readable(frame).bg).toBe('#fff')
+			expect(frame.className).toContain('ml-body--sheet')
+		})
+		test(`plain mail follows the theme (${theme} theme)`, async () => {
+			const frame = await open(false, theme)
+			expect(readable(frame).bg).toBe(getComputedStyle(document.body).backgroundColor)
+			expect(frame.className).not.toContain('ml-body--sheet')
+		})
+	}
+
+	test('plain mail takes the new colours when the theme changes', async () => {
+		const frame = await open(false, 'light')
+		const before = readable(frame).text
+		document.documentElement.dataset.theme = 'dark'
+		await flush()
+		await waitFor(() => !frame.getAttribute('srcdoc')!.includes(before))
+		expect(readable(frame).text).toBe('#e1e2e8')
+	})
 })
