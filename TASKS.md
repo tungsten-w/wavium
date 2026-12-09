@@ -149,3 +149,4 @@ ADR 0010, waits for the owner's go), the rest in any order.
 - [✅] V4-45 Mail repaints at once when you come back to it: the shell remounts an app on every switch and Mail re-ran accounts -> folders -> messages (three PHP round trips, one after the other); accounts, folders, each list's first page and the triage chips are now kept in memory and refreshed behind the scenes -- report: reports/V4-45.md
 - [✅] V4-CHAOS Chaos animation mode (confetti, shake, emoji typing, wiggle, pops), v4.9 -- deps: V4-45 -- report: reports/V4-CHAOS.md
 - [✅] MAIL-THEME-CONTRAST HTML mail unreadable in dark theme: white sheet for HTML mail, plain text follows the theme — report: reports/MAIL-THEME-CONTRAST.md
+- [~] (dev agent, 2026-12-09) UI-UNSLOP Unslop pass (polish) on the normal UI -- deps: V4-CHAOS, MAIL-THEME-CONTRAST
