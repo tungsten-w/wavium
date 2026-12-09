@@ -561,3 +561,17 @@ has no design of its own and follows the theme. The test does not trust the CSS
 string, it models what the browser paints (own background, else see-through
 only if the schemes match, else the opaque canvas) and measures the contrast;
 without the fix 4 of its 5 cases fail.
+
+## UI-UNSLOP — a polish pass, not a redesign (2026-12-09)
+
+The `unslop` skill, run in polish mode: the screens were already designed, so
+the job was to find the few tells left and leave everything else alone. The
+audit handed over was right and short of a few items (six uppercase captions,
+not three; six 700 weights; a coloured glow on the QR scan line). The real
+decision was which loops to keep: a loop stays only where something is going
+on right now (a run, a send, a pairing wait, classification running) or where
+it explains direction (the mail flow threads). The regression test reads the
+stylesheets as text and keeps an explicit list of those live loops, so a new
+float or pulse has to argue its way in. Putting two removed tells back makes
+three of its six tests fail. One real bug surfaced on the screenshots and was
+left for a Mail task: three row actions do not fit under the avatar since V4-41.
