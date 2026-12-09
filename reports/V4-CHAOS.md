@@ -68,6 +68,17 @@ Fichiers : `core/web/shell/chaos.ts` (nouveau), `core/web/shell/chaos.ui.test.ts
 - `make test` (préfixe `COMPOSE_PROJECT_NAME=atrium-chaos`, sous `flock`) : OK ; serveur Bun 452 pass / 0 fail, web 287 tests / 50 fichiers (dont les 4 de Chaos), PHPUnit Atrium OK (130 tests), Daily Todo OK (106 tests).
 - `make lint` : OK. `make down` fait ensuite.
 
+### Vérifié dans un vrai navigateur (2026-12-09)
+
+`tests/e2e/chaos.spec.ts` (Chromium, stack de dev) : passed. Un clic jette les
+confettis (canvas en `pointer-events: none`) et le test de hit-testing tombe bien
+sur le bouton sous le canvas ; la saisie fait sortir des emojis ; le canvas
+disparaît une fois les confettis tombés ; « Calm down » éteint tout ; aucune
+erreur de page. Premier essai : les confettis restaient > 10 s sur le Pi (durée
+de vie comptée en images, et Chromium headless en dessine peu) ; la durée de vie
+est maintenant une échéance en millisecondes (1 à 2 s). Le son n'a pas été
+écouté (pas de sortie audio sur la machine).
+
 ## Left to do
 
 - Non vérifié dans un vrai navigateur (pas de pile lancée, pas de capture) :
