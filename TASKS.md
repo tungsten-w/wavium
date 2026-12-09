@@ -79,7 +79,7 @@ first. One branch per task: `night/<ID>`; one report: `reports/<ID>.md`.
 Order: V4-1 first (small, makes the demo better), then Messages (V4-2..V4-7,
 ADR 0010, waits for the owner's go), the rest in any order.
 
-- [~] (audit agent, 2026-12-08) AUDIT-WEAKNESSES Weak points of Wavium, ranked
+- [✅] AUDIT-WEAKNESSES Weak points of Wavium, ranked -- report: reports/AUDIT-WEAKNESSES.md
 
 ### v3 leftovers
 
