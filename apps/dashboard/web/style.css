@@ -59,7 +59,7 @@
 .dash-today__ai { margin: 0 6px 6px; font-size: 15px; line-height: 1.45; }
 .dash-today__headline { margin: 0 6px 8px; font-size: 14px; color: var(--at-on-surface-variant); }
 .dash-today__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 4px 24px; }
-.dash-today h3 { margin: 8px 6px 2px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--at-on-surface-variant); }
+.dash-today h3 { margin: 8px 6px 2px; font-size: 13px; font-weight: 500; color: var(--at-on-surface-variant); }
 .dash-today__list { list-style: none; margin: 0; padding: 0; }
 .dash-today__list a { display: flex; align-items: baseline; gap: 10px; padding: 6px; border-radius: var(--at-radius-m); color: inherit; text-decoration: none; font-size: 14px; }
 .dash-today__list a:hover { background: var(--at-surface-container-high); }

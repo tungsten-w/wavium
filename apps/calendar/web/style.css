@@ -25,7 +25,7 @@
 /* Month */
 .cal-month { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 0 12px 12px; }
 .cal-month__head { display: grid; grid-template-columns: repeat(7, 1fr); }
-.cal-month__head > div { padding: 4px 8px; font-size: 12px; font-weight: 600; color: var(--at-on-surface-variant); text-transform: uppercase; letter-spacing: 0.5px; text-align: center; }
+.cal-month__head > div { padding: 4px 8px; font-size: 13px; font-weight: 500; color: var(--at-on-surface-variant); text-align: center; }
 .cal-day { display: flex; flex-direction: column; gap: 2px; padding: 4px; min-height: 0; overflow: hidden; border-right: 1px solid var(--at-outline-variant); border-bottom: 1px solid var(--at-outline-variant); cursor: default; }
 .cal-day--out { background: color-mix(in srgb, var(--at-on-surface) 3%, transparent); }
 .cal-day--out .cal-day__num { color: var(--at-on-surface-variant); opacity: 0.7; }
@@ -40,7 +40,7 @@
 .cal-tg__head, .cal-tg__allday, .cal-tg__body { display: grid; padding-right: 12px; }
 .cal-tg__tz { font-size: 11px; color: var(--at-on-surface-variant); align-self: end; text-align: right; padding: 0 8px 6px 0; }
 .cal-tg__day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0 8px; border: 0; background: none; color: var(--at-on-surface-variant); cursor: pointer; font: inherit; }
-.cal-tg__dow { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+.cal-tg__dow { font-size: 13px; font-weight: 500; }
 .cal-tg__num { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; font-size: 22px; color: var(--at-on-surface); }
 .cal-tg__day:hover .cal-tg__num { background: color-mix(in srgb, var(--at-on-surface) 8%, transparent); }
 .cal-tg__day--today .cal-tg__dow { color: var(--at-primary); }
@@ -128,7 +128,7 @@
 
 /* Continuous month view: Apple's endless scrolling, Material 3 look (tonal tiles, no rules). */
 .cal-month { padding: 0 16px 0; }
-.cal-month__head > div { text-align: left; padding: 4px 12px 8px; font-size: 11px; letter-spacing: 0.8px; }
+.cal-month__head > div { text-align: left; padding: 4px 12px 8px; font-size: 12px; }
 /* Endless scrolling needs no scrollbar (its thumb would mean nothing on ~100 years of weeks). */
 .cal-month__scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -ms-overflow-style: none; }
 .cal-month__scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
@@ -146,7 +146,7 @@
 	display: inline-flex; align-items: center; justify-content: center; border-radius: var(--at-radius-full);
 	font-size: 13px; font-weight: 500; color: var(--at-on-surface);
 }
-.cal-week .cal-day--first .cal-day__num { color: var(--at-primary); font-weight: 700; }
+.cal-week .cal-day--first .cal-day__num { color: var(--at-primary); font-weight: 600; }
 .cal-week .cal-day__num--today, .cal-week .cal-day__num--today:hover { background: var(--at-primary); color: var(--at-on-primary) !important; opacity: 1 !important; }
 .cal-week .cal-chip { height: 22px; border-radius: 8px; padding: 0 6px; font-size: 12px; }
 .cal-week .cal-chip:hover { background: color-mix(in srgb, var(--c) 12%, transparent); }
@@ -188,7 +188,5 @@
 .cal-list__ev:nth-child(2) { animation-delay: 25ms; } .cal-list__ev:nth-child(3) { animation-delay: 50ms; } .cal-list__ev:nth-child(4) { animation-delay: 75ms; } .cal-list__ev:nth-child(5) { animation-delay: 100ms; } .cal-list__ev:nth-child(6) { animation-delay: 125ms; } .cal-list__ev:nth-child(n+7) { animation-delay: 150ms; }
 .cal-ev, .cal-chip { animation: at-pop 300ms var(--at-ease) backwards; transition: transform var(--at-medium) var(--at-spring), box-shadow var(--at-fast); }
 .cal-ev:hover, .cal-chip:hover { transform: translateY(-1px); box-shadow: 0 3px 10px var(--at-shadow); }
-.cal-day__num--today, .cal-mini__day--today { animation: ml-today 2.4s ease-in-out infinite; }
 .cal-mini__day { transition: background var(--at-fast), transform var(--at-medium) var(--at-spring); }
 .cal-mini__day:hover { transform: scale(1.12); }
-@keyframes ml-today { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--at-primary) 22%, transparent); } }
