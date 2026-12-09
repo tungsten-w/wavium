@@ -485,13 +485,18 @@ function Mail() {
 function MailBody({ html, plain }: { html: string, plain: boolean }) {
 	const frame = useRef<HTMLIFrameElement>(null)
 	const [height, setHeight] = useState(120)
+	const theme = useThemeChange()
 	const doc = useMemo(() => {
-		const fg = getComputedStyle(document.body).color
+		// HTML mail is designed for white paper: always a white sheet with dark text, whatever the theme.
+		// Plain text follows the theme; its colour-scheme must match the shell's, or the browser paints the frame white.
+		const look = plain
+			? `html{color-scheme:${getComputedStyle(document.documentElement).colorScheme || 'normal'}}body{color:${getComputedStyle(document.body).color};white-space:pre-wrap}a{color:inherit}`
+			: 'html{color-scheme:light;background:#fff;color:#1f1f1f}body{padding:16px 20px}a{color:#8a4fb5}'
 		return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'"><base target="_blank">`
-			+ `<style>html{color-scheme:normal}body{margin:0;font:15px/1.65 system-ui,sans-serif;color:${fg};overflow-wrap:anywhere;overflow-x:auto}`
-			+ `img{max-width:100%;height:auto}pre{max-width:100%;overflow-x:auto}blockquote{margin-left:0;padding-left:16px;border-left:3px solid #8886}a{color:#8a4fb5}${plain ? 'body{white-space:pre-wrap}' : ''}</style>`
+			+ `<style>body{margin:0;font:15px/1.65 system-ui,sans-serif;overflow-wrap:anywhere;overflow-x:auto}`
+			+ `img{max-width:100%;height:auto}pre{max-width:100%;overflow-x:auto}blockquote{margin-left:0;padding-left:16px;border-left:3px solid #8886}${look}</style>`
 			+ `<body>${html}</body>`
-	}, [html, plain])
+	}, [html, plain, theme])
 	useEffect(() => {
 		const f = frame.current
 		if (!f) return
@@ -502,7 +507,20 @@ function MailBody({ html, plain }: { html: string, plain: boolean }) {
 		return () => { f.removeEventListener('load', onLoad); ro?.disconnect() }
 	}, [doc])
 	// allow-same-origin only lets Atrium measure the frame; without allow-scripts nothing inside can run.
-	return <iframe ref={frame} className="ml-body ml-body--frame" title="Message" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} style={{ height }} />
+	return <iframe ref={frame} className={`ml-body ml-body--frame${plain ? '' : ' ml-body--sheet'}`} title="Message" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} style={{ height }} />
+}
+/** Bumps when the theme changes: the mode is data-theme on <html> (shell/theme.ts), "system" follows the OS setting. */
+function useThemeChange() {
+	const [n, setN] = useState(0)
+	useEffect(() => {
+		const bump = () => setN((x) => x + 1)
+		const mo = new MutationObserver(bump)
+		mo.observe(document.documentElement, { attributeFilter: ['data-theme'] })
+		const mq = matchMedia('(prefers-color-scheme: dark)')
+		mq.addEventListener?.('change', bump)
+		return () => { mo.disconnect(); mq.removeEventListener?.('change', bump) }
+	}, [])
+	return n
 }
 /** Loads older mail when it scrolls into view (a little before the end), no button. */
 function LoadMore({ busy, onVisible }: { busy: boolean, onVisible: () => void }) {

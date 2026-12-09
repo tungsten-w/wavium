@@ -207,6 +207,8 @@
 .ml-chip--on { background: var(--at-secondary-container, rgba(127, 127, 127, 0.2)); color: var(--at-on-secondary-container, inherit); border-color: transparent; }
 .ml-gear--on { color: var(--at-primary); }
 .ml-body--frame { display: block; width: 100%; border: 0; background: transparent; }
+/* HTML mail reads as a sheet of paper, also in dark theme (its white comes from the frame itself) */
+.ml-body--sheet { border-radius: 12px; }
 
 /* The real sender address is always shown: the display name alone says nothing about a scam. */
 .ml-message__from { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--at-on-surface-variant); font-size: 12px; }

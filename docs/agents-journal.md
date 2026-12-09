@@ -549,3 +549,15 @@ itself, and a "Calm down" button that lives outside the shaking wrapper. One
 small module wired from `applyTheme`, no library: canvas, CSS keyframes and a
 two-node WebAudio pop are enough. The test that bites is the cap: remove it and
 fifty clicks leave 2000 confetti in the air.
+
+## MAIL-THEME-CONTRAST — HTML mail unreadable in dark theme (2026-12-09)
+
+The audit found it, the cause was one word: the reader frame said
+`color-scheme:normal` while the page said `dark`, and a frame whose scheme does
+not match its page gets an opaque canvas of its own -- white -- under the light
+text it was handed. The owner chose "white sheet" over trying to darken
+arbitrary HTML: HTML mail is designed for paper, so it gets paper; plain text
+has no design of its own and follows the theme. The test does not trust the CSS
+string, it models what the browser paints (own background, else see-through
+only if the schemes match, else the opaque canvas) and measures the contrast;
+without the fix 4 of its 5 cases fail.
