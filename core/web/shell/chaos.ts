@@ -13,6 +13,7 @@ const MAX = 250
 const COLORS = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff924c', '#f15bb5']
 const EMOJI = ['✨', '🎉', '💥', '⭐', '🌈', '🔥', '💫', '🎊', '🦄', '🍕']
 
+/** `life` is a deadline in ms, not a frame count: on a slow device (the Pi) frames are rare and confetti would linger. */
 type Particle = { x: number, y: number, vx: number, vy: number, r: number, vr: number, life: number, c: string }
 
 let off: (() => void) | null = null
@@ -35,12 +36,13 @@ export function setChaos(on: boolean, calmDown: () => void) {
 	let audio: AudioContext | null = null
 
 	function draw() {
+		const now = performance.now()
 		const ctx = canvas?.getContext('2d')
 		if (ctx && canvas) ctx.clearRect(0, 0, canvas.width, canvas.height)
 		for (let i = particles.length - 1; i >= 0; i--) {
 			const p = particles[i]
-			p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.vx *= 0.99; p.r += p.vr; p.life--
-			if (p.life <= 0 || p.y > innerHeight + 20) { particles.splice(i, 1); continue }
+			p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.vx *= 0.99; p.r += p.vr
+			if (now > p.life || p.y > innerHeight + 20) { particles.splice(i, 1); continue }
 			if (!ctx) continue
 			ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-4, -2, 8, 4); ctx.restore()
 		}
@@ -73,7 +75,7 @@ export function setChaos(on: boolean, calmDown: () => void) {
 		}
 		for (let i = 0; i < 40; i++) {
 			const a = Math.random() * Math.PI * 2, s = 3 + Math.random() * 7
-			particles.push({ x: e.clientX, y: e.clientY, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 4, r: a, vr: (Math.random() - 0.5) * 0.4, life: 60 + Math.random() * 60, c: COLORS[i % COLORS.length] })
+			particles.push({ x: e.clientX, y: e.clientY, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 4, r: a, vr: (Math.random() - 0.5) * 0.4, life: performance.now() + 1000 + Math.random() * 1000, c: COLORS[i % COLORS.length] })
 		}
 		if (particles.length > MAX) particles.splice(0, particles.length - MAX)
 		if (!frame) frame = requestAnimationFrame(draw)
