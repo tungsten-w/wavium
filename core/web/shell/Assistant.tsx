@@ -8,7 +8,7 @@
 // Approve / Reject. Logic in assistantModel.ts; server: server/agent/assistant.
 import { useEffect, useRef, useState } from 'react'
 import { linkHandler, requestToken } from '@atrium/sdk'
-import { Button, IconButton, Select, TextArea } from '@atrium/ui'
+import { Button, Icon, IconButton, Select, TextArea } from '@atrium/ui'
 import { AgentChat } from './AgentChat'
 import { chatApi, readWho, saveWho, type TalkableAgent } from './chatModel'
 import { applyEvent, parseSse, type Step, toMessages, toolLabel, type Turn } from './assistantModel'
@@ -119,7 +119,7 @@ export function Assistant({ onClose, startWith }: { onClose: () => void, startWi
 						    two steps carrying the same block id, and two siblings with one key
 						    is something React explicitly does not support. */}
 						{t.steps.map((s) => s.kind === 'tool'
-							? <div key={`tool-${s.id}`} className="assistant__step at-muted">{s.ok === null ? '…' : s.ok ? '✓' : '✗'} {toolLabel(s.name)}</div>
+							? <div key={`tool-${s.id}`} className="assistant__step at-muted">{s.ok === null ? '…' : <Icon name={s.ok ? 'check' : 'x'} title={s.ok ? 'Done' : 'Failed'} />} {toolLabel(s.name)}</div>
 							: <div key={`approval-${s.id}`} className="assistant__approval" data-request={s.request_id}>
 								<div>{s.summary}</div>
 								{s.decision === 'pending'

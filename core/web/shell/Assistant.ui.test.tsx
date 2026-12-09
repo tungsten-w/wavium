@@ -38,7 +38,8 @@ test('streams an answer with tool lines; an approval is decided in the panel; hi
 	const { container } = await render(<Assistant onClose={() => {}} />)
 	await ask(container, 'Delete /old.txt')
 	await waitFor(() => getByText(container, 'It waits for your OK.'))
-	expect(getByText(container, '✓ notes note list')).toBeTruthy()
+	// The outcome is an icon with a name, not a ✓ glyph (UI-UNSLOP).
+	expect(getByText(container, 'notes note list').querySelector('svg title')?.textContent).toBe('Done')
 	const req = server.calls('POST', '/agent/v1/assistant/chat')[0]
 	expect(req.headers.get('ocs-apirequest')).toBe('true')
 	expect(req.body).toEqual({ messages: [{ role: 'user', content: 'Delete /old.txt' }] })

@@ -8,7 +8,7 @@
 // agent layer's owner API (agentsApi.ts); logic in agentsModel.ts.
 import { useCallback, useEffect, useState } from 'react'
 import { navigate, relativeTime, type Session } from '@atrium/sdk'
-import { Avatar, Button, Card, Dialog, EmptyState, IconButton, Select, Spinner, Switch, Tabs, TextArea, TextField, confirmDialog, toast } from '@atrium/ui'
+import { Avatar, Button, Card, Dialog, EmptyState, Icon, IconButton, Select, Spinner, Switch, Tabs, TextArea, TextField, confirmDialog, toast } from '@atrium/ui'
 import { AgentActions } from './AgentActions'
 import { api } from './agentsApi'
 import {
@@ -219,7 +219,7 @@ function AgentCard({ agent: a, areas, onChange, onConnect, onDeleted }: {
 				}}>New secret</Button>
 				<Button variant="text" icon="send" disabled={busy || !a.webhookUrl || webhook.trim() !== (a.webhookUrl ?? '') || test === 'busy'} busy={test === 'busy'} onClick={() => void testHook()}>Test</Button>
 			</form>
-			{test && test !== 'busy' && <p className={`agent-hook-test agent-hook-test--${test.ok ? 'ok' : 'bad'}`} role="status">{test.ok ? '✓' : '✕'} {test.message}</p>}
+			{test && test !== 'busy' && <p className={`agent-hook-test agent-hook-test--${test.ok ? 'ok' : 'bad'}`} role="status"><Icon name={test.ok ? 'check' : 'x'} /> {test.message}</p>}
 			{a.doorbellError && <p style={{ color: 'var(--at-error)', fontSize: 13 }}>Doorbell problem {a.doorbellErrorAt ? relativeTime(a.doorbellErrorAt * 1000) : ''}: {a.doorbellError}</p>}
 
 			<h3 style={{ marginTop: 20 }}>Access</h3>
