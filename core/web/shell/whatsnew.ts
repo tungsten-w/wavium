@@ -23,6 +23,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
 	{
+		version: 'v4.9',
+		date: '2026-12-09',
+		headline: 'Chaos, a third kind of animation.',
+		items: [
+			'Settings > Appearance > Animations has Chaos next to Lively and Calm: confetti and a shake on every press, an emoji out of the field for every key, wiggling buttons and a little pop. Off by default, per device.',
+			'A "Calm down" button in the corner turns it off in one click, and none of it runs when your system asks for reduced motion.',
+		],
+	},
+	{
 		version: 'v4.8',
 		date: '2026-12-07',
 		headline: 'Coming back to Mail is instant.',

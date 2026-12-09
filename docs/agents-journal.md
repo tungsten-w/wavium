@@ -538,3 +538,14 @@ call. So the question became "how many of those does a page load wait for in a
 row?" -- three, of which one was only there because the code asked who you are
 before asking anything else. Now two. The rest went into the report as
 measured and left alone, with the reason.
+
+## V4-CHAOS — a mode whose whole point is mess (2026-12-09)
+
+"Confetti and mess all over the screen" is the rare brief where more is the
+goal, so the work was in the fences, not the fireworks: an overlay that takes no
+pointer, a shake with no fill so no transform is left on the page (the lesson
+already written next to the v4 motion rules), a cap and a loop that stops
+itself, and a "Calm down" button that lives outside the shaking wrapper. One
+small module wired from `applyTheme`, no library: canvas, CSS keyframes and a
+two-node WebAudio pop are enough. The test that bites is the cap: remove it and
+fifty clicks leave 2000 confetti in the air.

@@ -4,6 +4,7 @@
 // Theme = mode (per browser) + accent colour + wallpaper (both per user, stored by
 // the theming app, so classic pages in frames and other devices match).
 import { ocs, request, type Session, withTransition } from '@atrium/sdk'
+import { setChaos } from './chaos'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 type Theming = NonNullable<Session['capabilities']['theming']>
@@ -17,12 +18,14 @@ function write(key: string, value: string | null) {
 
 export const getMode = (): ThemeMode => (read('atrium.theme') as ThemeMode) || 'system'
 
-/** Animations (v4), per device: 'full' (default) or 'reduced'. The system's reduce-motion setting always wins. */
-export type MotionMode = 'full' | 'reduced'
-export const getMotion = (): MotionMode => read('atrium.motion') === 'reduced' ? 'reduced' : 'full'
+/** Animations (v4), per device: 'full' (default), 'reduced' or 'chaos'. The system's reduce-motion setting always wins. */
+export type MotionMode = 'full' | 'reduced' | 'chaos'
+export const getMotion = (): MotionMode => { const m = read('atrium.motion'); return m === 'reduced' || m === 'chaos' ? m : 'full' }
 export function setMotion(m: MotionMode) {
 	write('atrium.motion', m === 'full' ? null : m)
 	applyTheme(null)
+	// The Appearance page follows when Chaos's own "Calm down" button changes the mode.
+	dispatchEvent(new Event('atrium-motion'))
 }
 
 /** The wallpaper setting: 'default' (Atrium's generated one), 'color' (plain), 'custom' or a shipped file name. */
@@ -72,8 +75,10 @@ export function applyTheme(session: Session | null) {
 	const mode = getMode()
 	if (mode === 'system') delete el.dataset.theme
 	else el.dataset.theme = mode
-	if (getMotion() === 'reduced') el.dataset.motion = 'reduced'
-	else delete el.dataset.motion
+	const motion = getMotion()
+	if (motion === 'full') delete el.dataset.motion
+	else el.dataset.motion = motion
+	setChaos(motion === 'chaos', () => setMotion('full'))
 	if (state.accent) el.style.setProperty('--at-seed', state.accent)
 	else el.style.removeProperty('--at-seed')
 
@@ -127,3 +132,4 @@ export async function setWallpaper(value: WallpaperSetting, url: string | null) 
 }
 
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme(null))
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => applyTheme(null))

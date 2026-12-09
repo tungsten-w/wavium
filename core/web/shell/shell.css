@@ -515,6 +515,23 @@ button.safety__mark:hover, button.safety__mark:focus-visible { transform: scale(
 .motion-swatch span { flex: 1; border-radius: 4px; background: var(--at-primary); opacity: 0.75; height: 40%; }
 .motion-option--full .motion-swatch span { animation: wv-bars 1.4s ease-in-out infinite; }
 .motion-option--full .motion-swatch span:nth-child(2) { animation-delay: 0.2s; } .motion-option--full .motion-swatch span:nth-child(3) { animation-delay: 0.4s; }
+.motion-option--chaos .motion-swatch { position: relative; }
+.motion-option--chaos .motion-swatch span { animation: wv-bars 0.35s steps(3) infinite alternate; }
+.motion-option--chaos .motion-swatch span:nth-child(1) { background: #ff595e; } .motion-option--chaos .motion-swatch span:nth-child(2) { background: #ffca3a; animation-delay: 0.1s; } .motion-option--chaos .motion-swatch span:nth-child(3) { background: #1982c4; animation-delay: 0.2s; }
+.motion-swatch b { position: absolute; top: 4px; right: 8px; font-size: 18px; animation: chaos-wiggle 0.5s ease-in-out infinite; }
+/* Chaos (chaos.ts): the overlay and the emoji never take a click; the shake is a
+   short transform with no fill, so nothing is left moved once it ends. */
+.chaos-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 2147483646; }
+.chaos-emoji { position: fixed; pointer-events: none; z-index: 2147483646; font-size: 22px; animation: chaos-emoji 900ms ease-out forwards; }
+.chaos-off { position: fixed; left: 16px; bottom: 16px; z-index: 2147483647; }
+.chaos-shake { animation: chaos-shake 280ms linear; }
+@media (prefers-reduced-motion: no-preference) {
+	:root[data-motion='chaos'] :is(button, a, [role=button], .at-list-item--clickable, .at-card, .app-card):hover { animation: chaos-wiggle 0.4s ease-in-out infinite; }
+}
+:root[data-motion='chaos'] .chaos-off:hover { animation: none; }
+@keyframes chaos-wiggle { 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+@keyframes chaos-shake { 20% { transform: translate(-4px, 2px); } 40% { transform: translate(4px, -2px); } 60% { transform: translate(-3px, -1px); } 80% { transform: translate(2px, 1px); } }
+@keyframes chaos-emoji { from { transform: translateY(0) scale(0.6); opacity: 1; } to { transform: translateY(-60px) scale(1.4) rotate(25deg); opacity: 0; } }
 @keyframes wv-write { from { clip-path: inset(0 100% 0 0); opacity: 0.3; } }
 @keyframes wv-hop { 40% { transform: translateY(-4px) scale(1.1); } }
 @keyframes wv-bars { 50% { height: 90%; } }

@@ -3,6 +3,15 @@
 Wavium (formerly Atrium) is a hard fork of Nextcloud 34.0.5. Versions are
 tagged in git (`v1`, `v2`, ...).
 
+## v4.9
+
+- **Chaos, a third kind of animation.** Settings > Appearance > Animations now
+  has Chaos next to Lively and Calm: every press throws confetti and shakes the
+  page with a little pop, every key you type sends an emoji out of the field,
+  and buttons, links and cards wiggle under the mouse. Off by default, per
+  device; a "Calm down" button in the corner turns it off in one click, and
+  nothing of it runs when your system asks for reduced motion.
+
 ## v4.8
 
 - **Coming back to Mail is instant.** Every time you switched to another app

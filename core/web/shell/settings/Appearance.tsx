@@ -3,7 +3,7 @@
 //
 // Appearance: light/dark/system (per browser), accent colour and wallpaper (per
 // user, stored by the theming app so classic pages and other devices match).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ocs, type Session } from '@atrium/sdk'
 import { Card, Icon, TextField, toast } from '@atrium/ui'
 import { getAccent, getMode, getMotion, setMotion, type MotionMode, getServerAccent, getWallpaper, setAccent, setMode, setWallpaper, type ThemeMode } from '../theme'
@@ -34,6 +34,11 @@ export function Appearance({ session: _session }: { session: Session }) {
 	const [hex, setHex] = useState(current)
 	const [wallpaper, setW] = useState(getWallpaper())
 	const custom = !COLORS.includes(current) && current !== serverColor
+	useEffect(() => {
+		const sync = () => setMo(getMotion())
+		addEventListener('atrium-motion', sync)
+		return () => removeEventListener('atrium-motion', sync)
+	}, [])
 
 	function pickMode(m: ThemeMode, origin?: { x: number, y: number }) {
 		setM(m)
@@ -70,9 +75,9 @@ export function Appearance({ session: _session }: { session: Session }) {
 			<Card className="settings-block">
 				<h3>Animations</h3>
 				<div className="theme-options">
-					{([['full', 'Lively', 'Pages, lists and charts move in'], ['reduced', 'Calm', 'Almost no movement']] as [MotionMode, string, string][]).map(([id, label, sub]) => (
+					{([['full', 'Lively', 'Pages, lists and charts move in'], ['reduced', 'Calm', 'Almost no movement'], ['chaos', 'Chaos', 'Confetti and mess everywhere']] as [MotionMode, string, string][]).map(([id, label, sub]) => (
 						<button key={id} type="button" className={'theme-option motion-option motion-option--' + id + (motion === id ? ' theme-option--active' : '')} onClick={() => { setMo(id); setMotion(id) }} aria-pressed={motion === id}>
-							<span className="swatch motion-swatch"><span /><span /><span /></span>
+							<span className="swatch motion-swatch"><span /><span /><span />{id === 'chaos' && <b aria-hidden="true">🎉</b>}</span>
 							<span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{motion === id && <Icon name="check" />}{label}</span>
 							<small className="at-muted">{sub}</small>
 						</button>
