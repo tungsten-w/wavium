@@ -538,3 +538,15 @@ call. So the question became "how many of those does a page load wait for in a
 row?" -- three, of which one was only there because the code asked who you are
 before asking anything else. Now two. The rest went into the report as
 measured and left alone, with the reason.
+
+## MAIL-THEME-CONTRAST — HTML mail unreadable in dark theme (2026-12-09)
+
+The audit found it, the cause was one word: the reader frame said
+`color-scheme:normal` while the page said `dark`, and a frame whose scheme does
+not match its page gets an opaque canvas of its own -- white -- under the light
+text it was handed. The owner chose "white sheet" over trying to darken
+arbitrary HTML: HTML mail is designed for paper, so it gets paper; plain text
+has no design of its own and follows the theme. The test does not trust the CSS
+string, it models what the browser paints (own background, else see-through
+only if the schemes match, else the opaque canvas) and measures the contrast;
+without the fix 4 of its 5 cases fail.
