@@ -575,3 +575,18 @@ stylesheets as text and keeps an explicit list of those live loops, so a new
 float or pulse has to argue its way in. Putting two removed tells back makes
 three of its six tests fail. One real bug surfaced on the screenshots and was
 left for a Mail task: three row actions do not fit under the avatar since V4-41.
+## AUDIT-FEATURES — inventory of every feature, each one tested (2026-12-08)
+
+An audit agent, no code changed. 156 features, one row each, in
+`reports/AUDIT-FEATURES.md`: 139 OK, 4 KO, 12 partial, 1 not verified. The four
+suites were green (server 452, web 282, PHP 130 + 106, Daily Todo 136); every
+KO came from the browser, not from a unit test. That is the useful lesson: the
+dark-theme mail body (light text in a white frame) and the icon over each
+subject only show on a real screenshot, so the audit spec measured colours and
+took captures instead of trusting the vitest run.
+
+Two e2e failures turned out to be the audit's own doing (a mail it had starred,
+a rule it had filed), which is worth knowing before blaming a test: restore the
+state, run it again. What stayed red after that went into `TASKS.md` as
+AUDIT-KO-1 to AUDIT-KO-5. A safety check refused live mail deletion and
+approval cancelling; those paths are left to the automated tests.

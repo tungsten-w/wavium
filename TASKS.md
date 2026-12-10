@@ -150,3 +150,9 @@ ADR 0010, waits for the owner's go), the rest in any order.
 - [✅] V4-CHAOS Chaos animation mode (confetti, shake, emoji typing, wiggle, pops), v4.9 -- deps: V4-45 -- report: reports/V4-CHAOS.md
 - [✅] MAIL-THEME-CONTRAST HTML mail unreadable in dark theme: white sheet for HTML mail, plain text follows the theme — report: reports/MAIL-THEME-CONTRAST.md
 - [✅] UI-UNSLOP Unslop pass (polish) on the normal UI -- deps: V4-CHAOS, MAIL-THEME-CONTRAST -- report: reports/UI-UNSLOP.md
+- [✅] AUDIT-FEATURES Inventory of every feature, each one tested -- report: reports/AUDIT-FEATURES.md
+- [✅] AUDIT-KO-1 Mail: an HTML mail body is unreadable in the dark theme (light text in a white frame, contrast ~1.3:1), even the plain demo mails -- found by AUDIT-FEATURES, fixed by MAIL-THEME-CONTRAST
+- [ ] AUDIT-KO-2 Mail: right after "Archive" from the list, the Archive view says "This folder is empty" for 90 s while the sidebar counts 1 (e2e mail.spec.ts:220) -- found by AUDIT-FEATURES
+- [ ] AUDIT-KO-3 e2e mail.spec.ts:105 is flaky: it compares whole row texts, which differ by the relative time and by category chips that load after the list -- found by AUDIT-FEATURES
+- [ ] AUDIT-KO-4 Mail list: a row button icon covers the first letter of the subject on every row (desktop 1280 px, light and dark) -- found by AUDIT-FEATURES
+- [ ] AUDIT-KO-5 make test-e2e fails on the Pi: newcomer.spec.ts:50 exceeds its 90 s timeout (passes in 1.4 min with a longer one), and Chromium leaves a core dump in tests/e2e -- found by AUDIT-FEATURES
