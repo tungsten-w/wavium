@@ -155,3 +155,18 @@ None.
 - La tuile de la vague suit maintenant la couleur d'accent (`--at-primary`,
   avant : bleu fixe en dégradé). C'est voulu (la marque suit le thème) ; à revoir si la vague
   doit rester bleue quel que soit l'accent.
+
+## Released and deployed
+
+On the owner's request, `main` fast-forwarded to UI-UNSLOP plus the two audit
+branches (`a5ff68bc`), tagged `v4.8` (V4-45) and `v4.9`, pushed. `make test`
+and `make lint` pass on that code.
+
+- `atrium:v4.9` built from `a5ff68bc116c` (clean tree, `WITH_DAILY_TODO=1`);
+  `atrium:v4.7` kept as the rollback, `.env` changed on its one image line (run
+  by the owner: the switch was refused to the agent by its permission check).
+  No backup: no PHP change since v4.7, so no migration or schema change.
+- Entrypoint: "installing build ...a5ff68bc116c... (was ...d944bc1cffc6...)",
+  `occ upgrade` → "No upgrade required"; app healthy, 0 restarts, cron on v4.9.
+- After: `status.php` 200, `/login` 200 on https://100.122.210.35:8443, and the
+  served `shell.js` carries `version:"v4.9"` and the Chaos "Calm down" button.
