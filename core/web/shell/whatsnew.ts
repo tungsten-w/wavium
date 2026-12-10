@@ -29,6 +29,8 @@ export const RELEASES: Release[] = [
 		items: [
 			'Settings > Appearance > Animations has Chaos next to Lively and Calm: confetti and a shake on every press, an emoji out of the field for every key, wiggling buttons and a little pop. Off by default, per device.',
 			'A "Calm down" button in the corner turns it off in one click, and none of it runs when your system asks for reduced motion.',
+			'Fixed: HTML mails could be unreadable in some themes. They now open on a white sheet with dark text, whatever the theme.',
+			'A calmer look: no more glows, floating or pulsing decorations, labels in normal case, real icons instead of ✓ and ✗.',
 		],
 	},
 	{

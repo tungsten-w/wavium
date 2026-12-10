@@ -16,6 +16,7 @@
 <p align="center">
   <a href="#-install-it">Install</a> ·
   <a href="#-what-it-does">Features</a> ·
+  <a href="#-whats-new-v49">What's new</a> ·
   <a href="#-connect-an-agent">Agents</a> ·
   <a href="#-leaving-google">Leaving Google</a> ·
   <a href="#run-it-locally-development">Develop</a>
@@ -60,11 +61,11 @@
 </tr>
 <tr>
 <td><img src="core/img/tutorial/10-messages.png" alt="Messages: texts from the phone"></td>
-<td></td>
+<td><img src="reports/UI-UNSLOP/after-appearance-light.jpeg" alt="Settings › Appearance: themes and animations"></td>
 </tr>
 <tr>
 <td><b>📱 Your phone's texts.</b> Link your Android phone (QR code, through Google Messages) and read, search and answer SMS and RCS in Wavium, with a copy of every text. Agents may read them; what they write waits for your OK, and one-time codes stay hidden from them.</td>
-<td></td>
+<td><b>🎨 Your look, down to the motion.</b> Light or dark theme, an accent colour, a wallpaper, and three kinds of animation: <b>Lively</b>, <b>Calm</b>, or <b>Chaos</b> 🎉 (confetti on every click, emojis flying out as you type, buttons that wiggle). One click on "Calm down" ends the party.</td>
 </tr>
 </table>
 
@@ -76,6 +77,23 @@ working: DAV, OCS, login flows, OAuth2 and public links are unchanged
 
 > Wavium was called Atrium while it was built: the code, the containers and the
 > environment variables (`ATRIUM_*`) keep that name.
+
+## 🆕 What's new (v4.9)
+
+Every version is in [`CHANGELOG.md`](CHANGELOG.md), and inside the app (click
+the version next to the logo).
+
+| Version | |
+| --- | --- |
+| **v4.9** | **Chaos** animation mode (Settings › Appearance › Animations): confetti and a shake on every press, an emoji for every key, wiggling buttons, a little pop. Off by default, never blocks a click, off when your system asks for reduced motion, "Calm down" button to stop it. **Mails readable in every theme**: HTML mails open on a white sheet with dark text. **A calmer look**: no glows or endless animations, normal-case labels, real icons. |
+| v4.8 | Coming back to Mail is instant: the list you left shows at once and refreshes behind the scenes. |
+| v4.7 | Every page opens faster: the first questions to the server go out together. |
+| v4.6 | Text boxes that grow as you write; saved passwords no longer make a field unreadable. |
+| v4.5 | A **✅ tag** for mail you have dealt with (an IMAP keyword, so it shows on your phone too); agents can tick mail off; you can watch an agent work, step by step. |
+| v4.4 | **Talk to your own agents** (like `claude-mail`) from the assistant panel. |
+| v4.3 | Mail: "Run now" for classification, a school category, you choose which folders are sorted, agents can tag mail. |
+| v4.2 | The chosen mail filter is remembered; Favorites works with Gmail; clearer errors when adding an account. |
+| v4 | **Messages**: your phone's texts in Wavium; "Why is this mail here?"; arm64 install (Raspberry Pi). |
 
 ## 🛡️ Is it safe to install?
 
@@ -170,6 +188,7 @@ are live, the Bun server restarts and the React UIs rebuild on save.
 | `make up` / `make down` | start / stop the dev stack |
 | `make reset` | wipe the dev instance and reload the demo data |
 | `make test` | Bun server tests, web tests (vitest), Atrium PHPUnit, Daily Todo |
+| `make test-e2e` | browser tests (Playwright) against the running stack; `E2E_GREP=Chaos` runs a subset |
 | `make lint` | TypeScript typecheck, PHP and shell syntax |
 | `make build` | production build of the React UIs |
 | `make logs`, `make shell`, `make occ ARGS="…"` | |
@@ -187,6 +206,7 @@ or run several checkouts side by side.
 | `apps/mail/` | Mail app with Atrium's classification and local copy |
 | `docs/architecture/` | Architecture decisions (ADR 0001–0009) |
 | `docs/lessons.md` | Lessons learned so far |
+| `reports/` | One report per task, e.g. the feature audit (`AUDIT-FEATURES.md`) and the weak points (`AUDIT-WEAKNESSES.md`) |
 | `deploy/` | Production image and stack; `deploy/dev/` dev stack scripts |
 
 ## Contributing

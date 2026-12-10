@@ -11,6 +11,14 @@ tagged in git (`v1`, `v2`, ...).
   and buttons, links and cards wiggle under the mouse. Off by default, per
   device; a "Calm down" button in the corner turns it off in one click, and
   nothing of it runs when your system asks for reduced motion.
+- **Fixed: some mails were unreadable depending on the theme.** A mail
+  written in HTML could show light text on a white page (dark theme) or the
+  other way round. HTML mails now always open on a white sheet with dark text,
+  like a letter, whatever the theme; plain-text mails take the theme's colours.
+- **A calmer look.** Fewer decorations that only said "AI-made": no more washes
+  and glows on the login page, no endlessly floating or pulsing elements,
+  labels in normal case instead of capitals, lighter bold, real icons instead
+  of ✓ and ✗ characters, and spacing on one even grid.
 
 ## v4.8
 
