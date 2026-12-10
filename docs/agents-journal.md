@@ -590,3 +590,14 @@ a rule it had filed), which is worth knowing before blaming a test: restore the
 state, run it again. What stayed red after that went into `TASKS.md` as
 AUDIT-KO-1 to AUDIT-KO-5. A safety check refused live mail deletion and
 approval cancelling; those paths are left to the automated tests.
+## AUDIT-WEAKNESSES — a read-only audit (2026-12-08)
+
+The worst finding was not where an audit usually looks. The agent layer,
+OAuth and the webhook guards held up well. The "never delete a mail" rule
+broke in the plain PHP code around them: removing a mail account, or deleting
+a folder that only holds mail Wavium kept, hands those rows to an upstream
+cleanup job that deletes orphans. That job never heard of `server_gone_at`.
+The sync path had already been taught to move kept mail first. The two paths
+a person triggers by hand had not. Lesson: once a rule is non-negotiable,
+grep every caller that deletes the parent row, not only the code that deletes
+the mail itself. Report: reports/AUDIT-WEAKNESSES.md (1 critical, 4 high).
